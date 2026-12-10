@@ -29,6 +29,10 @@ public static class ServiceCollectionExtensions
         // --- Automation Services ---
         services.AddSingleton<IAutomationProgressService, AutomationProgressService>();
         services.AddSingleton<IDailyLimitService, DailyLimitService>();
+
+        // --- Phones on the same Wi-Fi ---
+        services.AddSingleton<IPhoneAccess, PhoneAccess>();
+        services.AddSingleton<Infrastructure.LocalAddress>();
         services.AddSingleton<AutomationService>();
         services.AddSingleton<IAutomationService>(sp => sp.GetRequiredService<AutomationService>());
         services.AddSingleton<Automation.Instagram.InstagramJobExecutor>();

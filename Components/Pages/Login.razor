@@ -4,7 +4,23 @@
 
 <PageTitle>Login &middot; Insgram Manager</PageTitle>
 
-<div class="page">
+<div class="page @(IsLocked ? "login-full" : null)">
+    @if (IsLocked)
+    {
+        <aside class="login-brand">
+            <div class="app-logo login-logo"><span class="app-logo-mark"><Icon Type="instagram" /></span> Insgram Manager</div>
+            <div>
+                <h2>Know who is really with you</h2>
+                <ul>
+                    <li><Icon Type="user-delete" /> See who does not follow you back</li>
+                    <li><Icon Type="clock-circle" /> Cancel follow requests that nobody answered</li>
+                    <li><Icon Type="safety" /> Everything stays on your own computer</li>
+                </ul>
+            </div>
+        </aside>
+    }
+
+    <div class="login-main">
     <header class="page-header">
         <div>
             <h1 class="page-title">Instagram login</h1>
@@ -116,5 +132,6 @@
                 </p>
             </section>
         }
+    </div>
     </div>
 </div>

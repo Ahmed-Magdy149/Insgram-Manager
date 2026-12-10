@@ -7,7 +7,7 @@
 .data-search { flex: 0 1 420px; }
 
 .data-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; align-items: start; }
-.data-tile, .data-record { background: var(--app-card-bg); border: 1px solid var(--app-border); border-radius: var(--app-radius); overflow: hidden; }
+.data-tile, .data-record { background: var(--app-card-bg); border: 1px solid var(--app-border); border-radius: var(--app-radius); box-shadow: var(--app-shadow); overflow: hidden; }
 .data-tile { padding-bottom: 10px; }
 .data-media { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
 .data-media > * { flex: 0 0 100%; scroll-snap-align: start; }

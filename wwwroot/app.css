@@ -3,12 +3,15 @@
 /* ---------- Colors ---------- */
 :root {
     --app-sidebar-width: 280px;
-    --app-radius: 12px;
+    --app-radius: 16px;
+    --app-shadow: 0 1px 2px rgba(45, 20, 65, 0.04), 0 6px 20px rgba(45, 20, 65, 0.05);
+    --app-shadow-raised: 0 2px 4px rgba(45, 20, 65, 0.05), 0 14px 34px rgba(45, 20, 65, 0.11);
+    --app-brand: linear-gradient(45deg, #f58529, #dd2a7b 50%, #8134af);
 
     --app-bg: #f5f3f8;
     --app-card-bg: #ffffff;
     --app-sunken-bg: #f8f6fa;
-    --app-header-bg: #ffffff;
+    --app-header-bg: rgba(255, 255, 255, 0.82);
     --app-text: #211a29;
     --app-text-secondary: #665c72;
     --app-border: #e5dfeb;
@@ -25,7 +28,9 @@
     --app-tint-green: #1f7a55;
     --app-tint-orange: #b4590f;
 
-    --app-sidebar-bg: #24152f;
+    --app-sidebar-bg: #22122e;
+    --app-sidebar-glow: radial-gradient(120% 40% at 0% 0%, rgba(221, 42, 123, 0.28), transparent 70%), radial-gradient(120% 45% at 100% 100%, rgba(129, 52, 175, 0.38), transparent 70%);
+    --app-sidebar-inset: rgba(0, 0, 0, 0.2);
     --app-sidebar-text: #dccfe6;
     --app-sidebar-muted: #a593b5;
     --app-sidebar-hover: rgba(255, 255, 255, 0.07);
@@ -35,10 +40,12 @@
 [data-theme="dark"] {
     color-scheme: dark;
 
+    --app-shadow: none;
+    --app-shadow-raised: 0 14px 34px rgba(0, 0, 0, 0.4);
     --app-bg: #15111a;
     --app-card-bg: #1f1926;
     --app-sunken-bg: #282030;
-    --app-header-bg: #1f1926;
+    --app-header-bg: rgba(31, 25, 38, 0.82);
     --app-text: #ece6f1;
     --app-text-secondary: #a99db6;
     --app-border: #352b40;
@@ -84,11 +91,11 @@ h1:focus { outline: none; }
 
 /* ---------- Page parts used on every screen ---------- */
 .page { display: flex; flex-direction: column; gap: 20px; max-width: 1320px; margin: 0 auto; }
-.page-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; padding-bottom: 4px; }
-html:root .page-title { margin: 0; font-size: 26px; font-weight: 650; line-height: 1.25; text-wrap: balance; }
+.page-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding-bottom: 4px; }
+html:root .page-title { margin: 0; font-size: 28px; font-weight: 700; line-height: 1.2; letter-spacing: -0.015em; text-wrap: balance; }
 .page-subtitle { margin: 4px 0 0; max-width: 95ch; color: var(--app-text-secondary); }
 
-.panel { display: flex; flex-direction: column; gap: 14px; padding: 20px 24px; background: var(--app-card-bg); border: 1px solid var(--app-border); border-radius: var(--app-radius); }
+.panel { display: flex; flex-direction: column; gap: 14px; padding: 20px 24px; background: var(--app-card-bg); border: 1px solid var(--app-border); border-radius: var(--app-radius); box-shadow: var(--app-shadow); }
 details.panel { display: block; }
 html:root .panel-title { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 17px; font-weight: 600; line-height: 1.4; }
 .panel-title .anticon { color: var(--app-link); }
@@ -113,18 +120,19 @@ textarea.field { height: auto; padding: 8px 12px; }
 input[type=checkbox], input[type=radio] { accent-color: var(--app-primary); }
 
 .app-logo, html:root a.app-logo { display: flex; flex-shrink: 0; align-items: center; gap: 12px; padding: 18px 20px 14px; font-size: 17px; font-weight: 650; color: #fff; }
-.app-logo-mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(45deg, #f58529, #dd2a7b 50%, #8134af); color: #fff; font-size: 20px; }
+.app-logo-mark { display: grid; flex-shrink: 0; place-items: center; width: 36px; height: 36px; border-radius: 11px; background: var(--app-brand); color: #fff; font-size: 21px; box-shadow: 0 6px 16px rgba(221, 42, 123, 0.35); }
 
 /* ---------- AntDesign in the app's colors, light and dark ---------- */
 html:root .ant-btn { height: 36px; border-radius: 8px; border-color: var(--app-border-strong); background: var(--app-card-bg); color: var(--app-text); box-shadow: none; text-shadow: none; }
 html:root a.ant-btn { line-height: 34px; }
 html:root .ant-btn:hover, html:root .ant-btn:focus-visible { border-color: var(--app-primary); color: var(--app-link); background: var(--app-card-bg); }
 html:root .ant-btn-sm { height: 30px; }
-html:root .ant-btn-lg { height: 44px; font-size: 15px; }
+html:root .ant-btn-lg { height: 46px; border-radius: 11px; font-size: 15px; font-weight: 600; }
 html:root .ant-btn-icon-only { width: 36px; }
 html:root .ant-btn-text, html:root .ant-btn-text:hover { border-color: transparent; background: transparent; }
 html:root .ant-btn-text:hover { background: var(--app-sunken-bg); }
 html:root .ant-btn-primary, html:root .ant-btn-primary:focus { border-color: var(--app-primary); background: var(--app-primary); color: #fff; }
+html:root .ant-btn-primary { box-shadow: 0 4px 12px color-mix(in srgb, var(--app-primary) 25%, transparent); }
 html:root .ant-btn-primary:hover, html:root .ant-btn-primary:focus-visible { border-color: var(--app-primary-hover); background: var(--app-primary-hover); color: #fff; }
 html:root .ant-btn-dangerous, html:root .ant-btn-dangerous:hover, html:root .ant-btn-dangerous:focus { border-color: var(--app-danger); background: transparent; color: var(--app-danger); }
 html:root .ant-btn-dangerous:hover { background: color-mix(in srgb, var(--app-danger) 10%, transparent); }
@@ -179,7 +187,8 @@ html:root .ant-modal-footer { padding: 14px 24px; border-color: var(--app-border
 html:root .ant-popover-inner { border-radius: 8px; background: var(--app-card-bg); }
 html:root .ant-message-notice-content { border-radius: 8px; background: var(--app-card-bg); color: var(--app-text); }
 html:root .ant-drawer:not(.ant-drawer-open) .ant-drawer-content-wrapper { box-shadow: none; }
-html:root .ant-drawer-content { background: var(--app-sidebar-bg); }
+html:root .ant-drawer-content { background: var(--app-sidebar-glow), var(--app-sidebar-bg); }
+html:root .ant-modal-mask, html:root .ant-drawer-mask { background: rgba(24, 10, 36, 0.5); backdrop-filter: blur(3px); }
 
 /* ---------- Validation and errors ---------- */
 .valid.modified:not([type=checkbox]) {

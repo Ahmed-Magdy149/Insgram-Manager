@@ -308,7 +308,7 @@ public class PeoplePageBase : BaseComponent, IAsyncDisposable
     private async Task ConnectAsync()
     {
         _hubConnection = new HubConnectionBuilder()
-            .WithUrl(NavigationManager.ToAbsoluteUri("/hubs/notifications"))
+            .WithUrl(LocalAddress.Hub)
             .WithAutomaticReconnect()
             .Build();
 

@@ -28,12 +28,11 @@
 @if (_isLocked == false)
 {
     <LiveNotifications />
+    <AppDrawer Visible="@_drawerVisible" OnClose="CloseDrawer" />
 }
 
 @* Shows every message and confirmation window that the pages ask for. *@
 <AntContainer />
-
-<AppDrawer Visible="@_drawerVisible" OnClose="CloseDrawer" />
 
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.

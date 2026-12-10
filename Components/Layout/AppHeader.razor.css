@@ -1,4 +1,4 @@
-.app-header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 32px; background: var(--app-header-bg); border-bottom: 1px solid var(--app-border); }
+.app-header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 32px; background: var(--app-header-bg); border-bottom: 1px solid var(--app-border); backdrop-filter: blur(12px); }
 .app-header ::deep .app-header-menu-btn { display: none; }
 
 .app-header ::deep .theme-toggle { flex-shrink: 0; }

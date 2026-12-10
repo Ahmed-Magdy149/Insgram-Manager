@@ -44,6 +44,8 @@ public class BackupPanelBase : BaseComponent, IAsyncDisposable
     /// <summary>The address to register in Google Cloud. It must match exactly.</summary>
     protected string RedirectUri => NavigationManager.ToAbsoluteUri("google-drive/callback").ToString();
 
+    protected bool IsOnComputer => new Uri(NavigationManager.Uri).IsLoopback;
+
     protected bool CanStart =>
         !IsStarting && Options.AccountKey.Length > 0 && (Options.Destination == BackupDestination.Device || IsDriveConnected);
 
@@ -191,7 +193,7 @@ public class BackupPanelBase : BaseComponent, IAsyncDisposable
     private async Task ConnectAsync()
     {
         _hubConnection = new HubConnectionBuilder()
-            .WithUrl(NavigationManager.ToAbsoluteUri("/hubs/notifications"))
+            .WithUrl(LocalAddress.Hub)
             .WithAutomaticReconnect()
             .Build();
 

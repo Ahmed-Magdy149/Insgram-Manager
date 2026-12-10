@@ -69,7 +69,7 @@ public class DataExplorerPageBase : BaseComponent
     private async Task SetupSignalRConnectionAsync()
     {
         _hubConnection = new HubConnectionBuilder()
-            .WithUrl(NavigationManager.ToAbsoluteUri("/hubs/notifications"))
+            .WithUrl(LocalAddress.Hub)
             .WithAutomaticReconnect()
             .Build();
 

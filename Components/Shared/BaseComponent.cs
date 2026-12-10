@@ -18,6 +18,9 @@ public abstract class BaseComponent : ComponentBase, IDisposable
     protected NavigationManager NavigationManager { get; set; } = default!;
 
     [Inject]
+    protected Insgram_Manager.Infrastructure.LocalAddress LocalAddress { get; set; } = default!;
+
+    [Inject]
     protected ILogService LogService { get; set; } = default!;
 
     [Inject]

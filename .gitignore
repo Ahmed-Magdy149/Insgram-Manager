@@ -368,3 +368,6 @@ browserprofiles/
 # SQLite working files next to the database
 *.db-wal
 *.db-shm
+
+# Built desktop app and APK
+dist/

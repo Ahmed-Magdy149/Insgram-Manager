@@ -1,0 +1,81 @@
+@page "/phone"
+@layout MainLayout
+@inherits PhonePageBase
+
+<PageTitle>Use on my phone &middot; Insgram Manager</PageTitle>
+
+<div class="page">
+    <header class="page-header">
+        <div>
+            <h1 class="page-title">Use on my phone</h1>
+            <p class="page-subtitle">The phone shows this same app. The work runs on this computer, so keep it on and both on the same Wi-Fi.</p>
+        </div>
+        @if (Phones.IsEnabled)
+        {
+            <Button Danger OnClick="() => SetEnabledAsync(false)">Turn off</Button>
+        }
+    </header>
+
+    @if (!Phones.IsEnabled)
+    {
+        <section class="panel">
+            <div class="empty">
+                <Icon Type="mobile" />
+                <strong>Phones cannot open this app yet.</strong>
+                <span>After you turn it on, every phone still needs a code from this page once.</span>
+                <Button Type="@ButtonType.Primary" Size="@ButtonSize.Large" OnClick="() => SetEnabledAsync(true)">Turn on</Button>
+            </div>
+        </section>
+    }
+    else if (!Phones.IsListening)
+    {
+        <Alert Type="@AlertType.Warning" ShowIcon Message="@("It is on. Close the app and open it again to finish. If Windows asks about the network, allow it.")" />
+    }
+    else
+    {
+        <div class="phone-steps">
+            <section class="panel">
+                <h2 class="panel-title"><span class="phone-number">1</span> Type this address in the phone app</h2>
+                @foreach (var address in Addresses)
+                {
+                    <strong class="phone-big" dir="ltr">@address</strong>
+                }
+                @if (Addresses.Count == 0)
+                {
+                    <p>This computer is not connected to a network.</p>
+                }
+                <p class="note">If the phone cannot reach it, open Windows Settings, then Network, and set this Wi-Fi to "Private network".</p>
+            </section>
+
+            <section class="panel">
+                <h2 class="panel-title"><span class="phone-number">2</span> Type the code on the phone</h2>
+                @if (Phones.Code is { } digits)
+                {
+                    <strong class="phone-big" dir="ltr">@digits[..3] @digits[3..]</strong>
+                    <p class="note">It works for one phone, for 10 minutes.</p>
+                }
+                else
+                {
+                    <Button Type="@ButtonType.Primary" Size="@ButtonSize.Large" OnClick="Phones.CreateCode">Get a code</Button>
+                }
+            </section>
+        </div>
+    }
+
+    @if (Phones.Devices.Count > 0)
+    {
+        <section class="panel">
+            <h2 class="panel-title">Connected phones</h2>
+            @foreach (var device in Phones.Devices)
+            {
+                <div class="row" @key="device.Id">
+                    <Icon Type="mobile" />
+                    <strong>@device.Name</strong>
+                    <span class="note">since @device.AddedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                    <span class="spacer"></span>
+                    <Button Danger OnClick="() => Phones.RemoveAsync(device.Id)">Remove</Button>
+                </div>
+            }
+        </section>
+    }
+</div>

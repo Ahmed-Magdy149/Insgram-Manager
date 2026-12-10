@@ -24,7 +24,12 @@ public static class DbInitializer
             await EnableReadingWhileWritingAsync(context, logger);
             await EnsureCoreSchemaAsync(context, logger);
             await EnsureMigrationHistoryAsync(context, logger);
-            await context.Database.MigrateAsync();
+
+            // MigrateAsync leaves a lock in the database when the app is closed halfway, and every later start then waits forever.
+            // The steps above already keep the schema right, so it only runs when there is a real migration.
+            if (context.Database.GetMigrations().Any())
+                await context.Database.MigrateAsync();
+
             logger.LogInformation("Database schema verified and migrations applied successfully.");
         }
         catch (Exception ex)

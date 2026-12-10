@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- One project for the desktop app and the phone app. Both show the pages of "Insgram Manager", so every screen is written once. -->
+  <PropertyGroup>
+    <TargetFrameworks>net11.0-android;net11.0-windows10.0.19041.0</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>InsgramApp</RootNamespace>
+    <AssemblyName>InsgramManager</AssemblyName>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <ApplicationTitle>Insgram Manager</ApplicationTitle>
+    <ApplicationId>com.insgrammanager.app</ApplicationId>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+
+    <IsAndroid>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)').Equals('android'))</IsAndroid>
+    <IsWindows>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)').Equals('windows'))</IsWindows>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(IsAndroid)' == 'True'">
+    <SupportedOSPlatformVersion>29.0</SupportedOSPlatformVersion>
+    <AndroidPackageFormats>apk</AndroidPackageFormats>
+  </PropertyGroup>
+
+  <!-- Runs by double click, without an installer. -->
+  <PropertyGroup Condition="'$(IsWindows)' == 'True'">
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" ForegroundScale="0.62" Color="#B52A86" />
+    <MauiSplashScreen Include="Resources\AppIcon\appiconfg.svg" Color="#5B2390" BaseSize="128,128" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+  </ItemGroup>
+
+  <!-- The desktop app carries the website inside it, in the "server" folder. -->
+  <Target Name="AddServerToBuild" AfterTargets="Build" Condition="'$(IsWindows)' == 'True' and '$(_IsPublishing)' != 'true'">
+    <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\..\Insgram Manager.csproj&quot; -c Release -r win-x64 --self-contained -o &quot;$([System.IO.Path]::GetFullPath('$(OutDir)'))server&quot; -v quiet --nologo" />
+  </Target>
+  <Target Name="AddServerToPublish" AfterTargets="Publish" Condition="'$(IsWindows)' == 'True'">
+    <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\..\Insgram Manager.csproj&quot; -c Release -r win-x64 --self-contained -o &quot;$([System.IO.Path]::GetFullPath('$(PublishDir)'))server&quot; -v quiet --nologo" />
+  </Target>
+
+</Project>

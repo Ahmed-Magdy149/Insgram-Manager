@@ -1,5 +1,5 @@
 .data-groups { columns: 320px; column-gap: 20px; margin-bottom: -20px; }
-.data-group { break-inside: avoid; margin-bottom: 20px; padding: 18px 12px 12px; background: var(--app-card-bg); border: 1px solid var(--app-border); border-radius: var(--app-radius); }
+.data-group { break-inside: avoid; margin-bottom: 20px; padding: 18px 12px 12px; background: var(--app-card-bg); border: 1px solid var(--app-border); border-radius: var(--app-radius); box-shadow: var(--app-shadow); }
 .data-group-title { padding: 0 12px 8px; }
 .data-group-item { display: flex; justify-content: space-between; gap: 12px; padding: 7px 12px; color: var(--app-text); border-radius: 8px; }
 .data-group-item:hover { color: var(--app-link); background: var(--app-sunken-bg); }

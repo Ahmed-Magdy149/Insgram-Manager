@@ -10,3 +10,26 @@
 .login-provider:has(input:checked) { font-weight: 600; background: var(--app-primary-soft); border-color: var(--app-primary); }
 .login-provider:has(input:focus-visible) { outline: 2px solid var(--app-primary); outline-offset: 2px; }
 .login-provider input { position: absolute; opacity: 0; pointer-events: none; }
+.login-main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+
+/* ---------- After a logout: one card over the colored background ---------- */
+.login-full { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 0; width: 100%; max-width: 1020px; min-height: min(640px, 90vh); background: var(--app-card-bg); border-radius: 26px; box-shadow: 0 30px 80px rgba(20, 4, 36, 0.45); overflow: hidden; }
+.login-full .login-main { justify-content: center; padding: 40px 44px; }
+.login-full .login-columns { display: block; max-width: none; }
+.login-full .login-main ::deep .panel { padding: 0; border: 0; box-shadow: none; background: none; }
+
+.login-brand { display: flex; flex-direction: column; justify-content: space-between; gap: 40px; padding: 36px 40px 44px; color: #fff;
+    background: radial-gradient(90% 60% at 100% 0%, rgba(245, 133, 41, 0.75), transparent 70%), radial-gradient(90% 70% at 0% 100%, rgba(88, 81, 219, 0.8), transparent 70%), linear-gradient(160deg, #b52a86, #5b2390); }
+.login-logo { padding: 0; }
+.login-brand .login-logo .app-logo-mark { background: rgba(255, 255, 255, 0.2); box-shadow: none; }
+.login-brand h2 { margin: 0 0 20px; font-size: 32px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; color: #fff; text-wrap: balance; }
+.login-brand ul { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; font-size: 15px; }
+.login-brand li { display: flex; align-items: center; gap: 12px; }
+.login-brand li ::deep .anticon { display: grid; flex-shrink: 0; place-items: center; width: 34px; height: 34px; font-size: 17px; background: rgba(255, 255, 255, 0.17); border-radius: 10px; }
+
+@media (max-width: 767px) {
+    .login-full { grid-template-columns: 1fr; min-height: 0; border-radius: 22px; }
+    .login-full .login-main { padding: 24px 20px 28px; }
+    .login-brand { gap: 0; padding: 18px 20px; }
+    .login-brand > div:not(.login-logo) { display: none; }
+}

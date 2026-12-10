@@ -107,6 +107,10 @@
                         <Button OnClick="DisconnectDriveAsync">Disconnect</Button>
                     </div>
                 }
+                else if (!IsOnComputer)
+                {
+                    <span>Connect Google Drive once from this page on the computer. Then it works here too.</span>
+                }
                 else if (IsDriveConfigured && !ShowDriveSetup)
                 {
                     <div class="row">

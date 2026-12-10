@@ -47,7 +47,21 @@
     }
 }
 
+/* Only the login page is left after a logout, so it gets the whole screen. */
+.app-shell-locked {
+    background:
+        radial-gradient(60% 55% at 8% 4%, rgba(221, 42, 123, 0.75), transparent 70%),
+        radial-gradient(50% 50% at 96% 92%, rgba(245, 133, 41, 0.6), transparent 70%),
+        radial-gradient(60% 60% at 85% 10%, rgba(88, 81, 219, 0.6), transparent 70%),
+        #43196b;
+}
+
 .app-shell-locked .app-body {
-    margin: 0 auto;
-    max-width: 720px;
+    margin: 0;
+}
+
+.app-shell-locked .app-content {
+    display: grid;
+    align-items: center;
+    padding: 24px 16px;
 }

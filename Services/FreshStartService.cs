@@ -55,8 +55,10 @@ public sealed class FreshStartService(
 
             await using (var transaction = await context.Database.BeginTransactionAsync(cancellationToken))
             {
+#pragma warning disable EF1003 // The names are the constants above.
                 foreach (var table in Tables)
                     await context.Database.ExecuteSqlRawAsync("DELETE FROM \"" + table + "\"", cancellationToken);
+#pragma warning restore EF1003
 
                 await transaction.CommitAsync(cancellationToken);
             }
