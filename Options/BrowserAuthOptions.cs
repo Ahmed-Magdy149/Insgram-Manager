@@ -15,13 +15,12 @@ public sealed class BrowserAuthOptions
     public string ProfilesDirectory { get; set; } = "browserprofiles";
 
     /// <summary>
-    /// Whether to run the browser in headless mode.
-    /// Set to false during development so the user can interact with 2FA/challenge prompts.
+    /// Whether the browser works hidden. Set to false to watch it while looking for a problem.
     /// </summary>
-    public bool Headless { get; set; } = false;
+    public bool Headless { get; set; } = true;
 
     /// <summary>
-    /// Timeout in seconds to wait for user to complete 2FA or challenge flows in the browser.
+    /// How long a login may stand still, in seconds, for example while it waits for a security code.
     /// </summary>
     public int LoginTimeoutSeconds { get; set; } = 300;
 

@@ -8,10 +8,17 @@
     <header class="page-header">
         <div>
             <h1 class="page-title">Instagram login</h1>
-            <p class="page-subtitle">
-                Needed only to get the file from Instagram, or to unfollow and remove people.
-                If you already have the file, <a href="import">add it without logging in</a>.
-            </p>
+            @if (IsLocked)
+            {
+                <p class="page-subtitle">You are logged out. Log in to start again with an empty app and a new backup.</p>
+            }
+            else
+            {
+                <p class="page-subtitle">
+                    Needed only to get the file from Instagram, or to unfollow and remove people.
+                    If you already have the file, <a href="import">add it without logging in</a>.
+                </p>
+            }
         </div>
     </header>
 
@@ -26,7 +33,7 @@
     }
 
     <div class="login-columns">
-        @if (ActiveSession is not null)
+        @if (ActiveSession is not null && !IsLoggingIn)
         {
             <section class="panel">
                 <div class="row">
@@ -63,26 +70,51 @@
             </section>
         }
 
-        <section class="panel">
-            <h2 class="panel-title">@(ActiveSession is not null ? "Log in with another account" : "Log in to Instagram")</h2>
+        @if (Assistant is not null)
+        {
+            <LoginStep Assistant="Assistant" Provider="Provider" IsInWindow="IsInWindow" OnCancel="CancelLogin" OnOpenWindow="OpenWindowAsync" />
+        }
+        else
+        {
+            <section class="panel">
+                <h2 class="panel-title">@(ActiveSession is not null ? "Log in with another account" : "Log in")</h2>
 
-            <label class="login-field" for="login-username">
-                <span>Username, phone number or email</span>
-                <Input id="login-username" @bind-Value="Username" AllowClear="true" />
-            </label>
+                <div class="login-providers" role="radiogroup" aria-label="Log in with">
+                    @foreach (var provider in Enum.GetValues<LoginProvider>())
+                    {
+                        <label class="login-provider">
+                            <input type="radio" name="login-provider" checked="@(Provider == provider)" @onchange="() => Provider = provider" />
+                            <Icon Type="@(provider == LoginProvider.Facebook ? "facebook" : "instagram")" />
+                            @provider
+                        </label>
+                    }
+                </div>
 
-            <label class="login-field" for="login-password">
-                <span>Password</span>
-                <InputPassword id="login-password" @bind-Value="Password" />
-            </label>
+                <label class="login-field" for="login-username">
+                    <span>@(Provider == LoginProvider.Facebook ? "Facebook email or phone number" : "Username, phone number or email")</span>
+                    <Input id="login-username" @bind-Value="Username" AllowClear="true" />
+                </label>
 
-            <Checkbox @bind-Checked="RememberSession">Stay logged in after closing the app</Checkbox>
+                <label class="login-field" for="login-password">
+                    <span>@Provider password</span>
+                    <InputPassword id="login-password" @bind-Value="Password" OnPressEnter="HandleLoginAsync" />
+                </label>
 
-            <Button Type="@ButtonType.Primary" Size="@ButtonSize.Large" Block Loading="IsLoggingIn" OnClick="HandleLoginAsync">Log in</Button>
+                <Checkbox @bind-Checked="RememberSession">Stay logged in after closing the app</Checkbox>
 
-            <p class="note">
-                A browser window opens to log in. If Instagram asks for a code, type it in that window. The app never stores your password.
-            </p>
-        </section>
+                <Button Type="@ButtonType.Primary" Size="@ButtonSize.Large" Block OnClick="HandleLoginAsync">Log in</Button>
+
+                @if (Sessions.Count > 0)
+                {
+                    <p class="note">
+                        A new login empties the app, and then you get a new backup. The old lists and jobs are moved to a folder on this computer.
+                    </p>
+                }
+
+                <p class="note">
+                    If @Provider asks for a security code, you type it here too. The app sends your password only to @Provider and never stores it.
+                </p>
+            </section>
+        }
     </div>
 </div>

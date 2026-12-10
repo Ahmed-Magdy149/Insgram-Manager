@@ -46,3 +46,8 @@
         padding: 20px 16px 40px;
     }
 }
+
+.app-shell-locked .app-body {
+    margin: 0 auto;
+    max-width: 720px;
+}

@@ -29,6 +29,9 @@ public static class ImportExtensions
         services.AddSingleton<IExportLibrary, Services.Exports.ExportLibrary>();
         services.AddSingleton<IDataOverviewService, Services.Exports.DataOverviewService>();
 
+        // --- A new login starts with an empty app ---
+        services.AddSingleton<IFreshStartService, Services.FreshStartService>();
+
         // --- Import Services ---
         services.AddScoped<IImportService, ImportService>();
 

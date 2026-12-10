@@ -13,7 +13,7 @@ public interface IInstagramLoginService
     /// If 2FA or challenge is required, waits for the user to complete it in the browser window.
     /// Never bypasses Instagram security.
     /// </summary>
-    Task<InstagramLoginResult> LoginAsync(string username, string password, bool rememberSession, CancellationToken cancellationToken = default);
+    Task<InstagramLoginResult> LoginAsync(LoginRequest request, LoginAssistant assistant, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Validates an existing session by opening the browser profile and checking if Instagram is still logged in.

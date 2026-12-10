@@ -1,5 +1,6 @@
 using Insgram_Manager.Domain.Entities;
 using Insgram_Manager.Domain.Enums;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace Insgram_Manager.Data;
@@ -10,6 +11,10 @@ namespace Insgram_Manager.Data;
 /// </summary>
 public class ApplicationDbContext : DbContext
 {
+    private const int SqliteBusy = 5;
+    private const int SqliteLocked = 6;
+    private const int MaxSaveAttempts = 6;
+
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : base(options)
     {
     }
@@ -35,6 +40,28 @@ public class ApplicationDbContext : DbContext
     public DbSet<InstagramInteraction> InstagramInteractions => Set<InstagramInteraction>();
 
     public DbSet<InstagramAuthSession> InstagramAuthSessions => Set<InstagramAuthSession>();
+
+    /// <summary>
+    /// SQLite can report that the file is busy at the moment a change is committed, and its own waiting does not cover
+    /// that moment. The change was rolled back and is still tracked here, so it is safe to save it again.
+    /// </summary>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            }
+            catch (Exception ex) when (attempt < MaxSaveAttempts && Database.CurrentTransaction is null && IsBusy(ex))
+            {
+                await Task.Delay(100 * attempt, cancellationToken);
+            }
+        }
+    }
+
+    private static bool IsBusy(Exception ex) =>
+        (ex as SqliteException ?? ex.InnerException as SqliteException)?.SqliteErrorCode is SqliteBusy or SqliteLocked;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

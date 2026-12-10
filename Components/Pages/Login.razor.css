@@ -5,3 +5,8 @@
 .login-facts dt { font-weight: 400; color: var(--app-text-secondary); }
 .login-facts dd { margin: 0; }
 .login-field { display: grid; gap: 6px; }
+.login-providers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.login-provider { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--app-border-strong); border-radius: 8px; cursor: pointer; }
+.login-provider:has(input:checked) { font-weight: 600; background: var(--app-primary-soft); border-color: var(--app-primary); }
+.login-provider:has(input:focus-visible) { outline: 2px solid var(--app-primary); outline-offset: 2px; }
+.login-provider input { position: absolute; opacity: 0; pointer-events: none; }

@@ -12,27 +12,10 @@ public interface IInstagramBrowserService : IAsyncDisposable
     /// <summary>
     /// Launches a persistent Chromium browser context using the given profile directory.
     /// The browser state (cookies, localStorage, sessionStorage) is persisted in the profile directory.
+    /// The browser is hidden unless <paramref name="isVisible"/> is set.
     /// Only one browser can be open at a time. Throws <see cref="BrowserBusyException"/> when another operation holds it.
     /// </summary>
-    Task<IPage> LaunchPersistentContextAsync(string profileDirectory, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Navigates to the Instagram login page.
-    /// </summary>
-    Task NavigateToLoginPageAsync(IPage page, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Fills in the username and password fields and clicks the login button.
-    /// Does not wait for the result — use <see cref="WaitForLoginResultAsync"/> after calling this.
-    /// </summary>
-    Task FillLoginFormAsync(IPage page, string username, string password, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Waits for the login process to complete. Detects success, 2FA, challenge, or checkpoint states.
-    /// Returns the detected status. If 2FA/challenge is detected, this method waits for the user to
-    /// complete the flow in the visible browser window.
-    /// </summary>
-    Task<InstagramLoginResult> WaitForLoginResultAsync(IPage page, string username, TimeSpan timeout, CancellationToken cancellationToken = default);
+    Task<IPage> LaunchPersistentContextAsync(string profileDirectory, CancellationToken cancellationToken = default, bool isVisible = false);
 
     /// <summary>
     /// Checks whether the browser is currently logged in to Instagram by inspecting cookies and page state.
@@ -43,6 +26,9 @@ public interface IInstagramBrowserService : IAsyncDisposable
     /// Extracts the Instagram profile information (username, display name, profile picture) from the browser.
     /// </summary>
     Task<InstagramProfileInfo> GetProfileInfoAsync(IPage page, CancellationToken cancellationToken = default);
+
+    /// <summary>Waits until nothing uses the browser. Throws <see cref="BrowserBusyException"/> when that takes too long.</summary>
+    Task WaitUntilFreeAsync(TimeSpan timeout, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Closes the browser that owns the given page. Does nothing when the page is null or its

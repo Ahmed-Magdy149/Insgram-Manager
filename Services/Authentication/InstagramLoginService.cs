@@ -1,5 +1,8 @@
+using Insgram_Manager.Automation.Instagram;
 using Insgram_Manager.Data;
 using Insgram_Manager.Domain.Entities;
+using Insgram_Manager.Domain.Enums;
+using Insgram_Manager.Interfaces;
 using Insgram_Manager.Interfaces.Authentication;
 using Insgram_Manager.Options;
 using Microsoft.EntityFrameworkCore;
@@ -11,15 +14,22 @@ namespace Insgram_Manager.Services.Authentication;
 
 /// <summary>
 /// Orchestrates the Instagram login flow using Playwright browser automation.
-/// Handles normal login, 2FA, challenges, and checkpoints.
+/// The browser is hidden. Security codes and other steps that need a person are shown on the app's own login page.
 /// Persists session metadata to the database and manages browser profiles.
 /// Never saves passwords. Never bypasses Instagram security.
 /// </summary>
 public sealed class InstagramLoginService : IInstagramLoginService
 {
+    /// <summary>Cookies that name this browser, not the person: datr and sb on Facebook, ig_did and mid on Instagram.</summary>
+    private static readonly string[] DeviceCookies = ["datr", "sb", "ig_did", "mid"];
+
     private readonly IDbContextFactory<ApplicationDbContext> _contextFactory;
     private readonly IBrowserProfileService _profileService;
     private readonly IInstagramBrowserService _browserService;
+    private readonly InstagramLoginActions _loginActions;
+    private readonly IAutomationService _automationService;
+    private readonly IAccountLock _accountLock;
+    private readonly IFreshStartService _freshStart;
     private readonly BrowserAuthOptions _options;
     private readonly ILogger<InstagramLoginService> _logger;
 
@@ -27,100 +37,113 @@ public sealed class InstagramLoginService : IInstagramLoginService
         IDbContextFactory<ApplicationDbContext> contextFactory,
         IBrowserProfileService profileService,
         IInstagramBrowserService browserService,
+        InstagramLoginActions loginActions,
+        IAutomationService automationService,
+        IAccountLock accountLock,
+        IFreshStartService freshStart,
         IOptions<BrowserAuthOptions> options,
         ILogger<InstagramLoginService> logger)
     {
         _contextFactory = contextFactory;
         _profileService = profileService;
         _browserService = browserService;
+        _loginActions = loginActions;
+        _automationService = automationService;
+        _accountLock = accountLock;
+        _freshStart = freshStart;
         _options = options.Value;
         _logger = logger;
     }
 
-    public async Task<InstagramLoginResult> LoginAsync(string username, string password, bool rememberSession, CancellationToken cancellationToken = default)
+    public async Task<InstagramLoginResult> LoginAsync(LoginRequest request, LoginAssistant assistant, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(username);
-        ArgumentException.ThrowIfNullOrWhiteSpace(password);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.Username);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.Password);
 
-        var accountKey = username.ToLowerInvariant();
+        var accountKey = request.Username.Trim().ToLowerInvariant();
         var profileDirectory = _profileService.GetOrCreateProfileDirectory(accountKey);
-        var loginTimeout = TimeSpan.FromSeconds(_options.LoginTimeoutSeconds);
 
-        _logger.LogInformation("Starting Instagram login for {Username} (remember={RememberSession})", username, rememberSession);
+        _logger.LogInformation("Starting login for {Username} with {Provider}", accountKey, request.Provider);
 
+        InstagramLoginResult result;
         IPage? page = null;
         try
         {
-            page = await _browserService.LaunchPersistentContextAsync(profileDirectory, cancellationToken);
-            await _browserService.NavigateToLoginPageAsync(page, cancellationToken);
-
-            if (await _browserService.IsLoggedInAsync(page, cancellationToken))
-            {
-                _logger.LogInformation("Session for {Username} is already valid — skipping login", username);
-
-                var existingProfile = await _browserService.GetProfileInfoAsync(page, cancellationToken);
-                await PersistSessionAsync(accountKey, existingProfile, rememberSession, cancellationToken);
-
-                return new InstagramLoginResult
-                {
-                    Success = true,
-                    Username = existingProfile.Username,
-                    DisplayName = existingProfile.DisplayName,
-                    ProfilePictureUrl = existingProfile.ProfilePictureUrl,
-                    Status = InstagramLoginStatus.Success
-                };
-            }
-
-            try
-            {
-                await _browserService.FillLoginFormAsync(page, username, password, cancellationToken);
-            }
-            catch (TimeoutException ex)
-            {
-                _logger.LogWarning(ex, "Could not fill login form automatically for {Username} — waiting for manual login in browser", username);
-            }
-
-            var result = await _browserService.WaitForLoginResultAsync(page, username, loginTimeout, cancellationToken);
-
-            if (result.Success)
-            {
-                await PersistSessionAsync(accountKey, new InstagramProfileInfo
-                {
-                    Username = result.Username,
-                    DisplayName = result.DisplayName,
-                    ProfilePictureUrl = result.ProfilePictureUrl,
-                    IsLoggedIn = true
-                }, rememberSession, cancellationToken);
-
-                _logger.LogInformation("Login successful for {Username}", result.Username);
-            }
-            else
-            {
-                _logger.LogWarning("Login failed for {Username}: {Status} — {Error}", username, result.Status, result.Error);
-            }
-
-            return result;
+            page = await _browserService.LaunchPersistentContextAsync(profileDirectory, cancellationToken, request.ShowWindow);
+            result = await _loginActions.RunAsync(page, request, assistant, cancellationToken);
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is PlaywrightException or TimeoutException)
         {
-            _logger.LogWarning("Login cancelled for {Username}", username);
-            throw;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Unexpected error during login for {Username}", username);
+            _logger.LogError(ex, "The login for {Username} stopped", accountKey);
             return new InstagramLoginResult
             {
-                Success = false,
-                Username = username,
+                Username = accountKey,
                 Status = InstagramLoginStatus.Error,
-                Error = ex.Message
+                Error = "Instagram did not open. Check the internet connection and try again."
             };
         }
         finally
         {
             await _browserService.CloseAsync(page);
         }
+
+        if (!result.Success)
+        {
+            _logger.LogWarning("Login failed for {Username}: {Status}. {Error}", accountKey, result.Status, result.Error);
+            return result;
+        }
+
+        // A file that was added before the very first login belongs to this login, so it stays.
+        var isFirstLogin = (await GetSessionsAsync(CancellationToken.None)).Count == 0;
+
+        accountKey = await UseKnownAccountKeyAsync(accountKey, result.Username);
+        await PersistSessionAsync(accountKey, result, request.RememberSession);
+
+        if (!isFirstLogin)
+        {
+            assistant.Report("Logged in. Emptying the app for a new backup...");
+            result = result with { Warning = await StartFreshAsync() };
+        }
+
+        await _accountLock.SetAsync(false);
+
+        _logger.LogInformation("Login successful for {Username}", accountKey);
+        return result;
+    }
+
+    /// <summary>Returns what to tell the user when the old data is still there. The login itself already worked.</summary>
+    private async Task<string?> StartFreshAsync()
+    {
+        try
+        {
+            // Never stopped halfway, also when the user leaves the page.
+            await _freshStart.StartFreshAsync(CancellationToken.None);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "The old data could not be cleared after a login");
+            return "You are logged in, but the old data could not be fully cleared. Close the app, open it and log in again.";
+        }
+    }
+
+    /// <summary>
+    /// The same account can be opened by username, phone number or Facebook. Jobs belong to the key it was first saved with,
+    /// so the new login is stored under that key.
+    /// </summary>
+    private async Task<string> UseKnownAccountKeyAsync(string accountKey, string instagramId)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        var known = await context.InstagramAuthSessions
+            .Where(s => s.Username == instagramId)
+            .OrderByDescending(s => s.LastLoginAt)
+            .Select(s => s.AccountKey)
+            .ToListAsync();
+
+        if (known.Count == 0 || known.Contains(accountKey))
+            return accountKey;
+
+        return await _profileService.MoveProfileAsync(accountKey, known[0]) ? known[0] : accountKey;
     }
 
     public async Task<bool> ValidateSessionAsync(string accountKey, CancellationToken cancellationToken = default)
@@ -202,6 +225,7 @@ public sealed class InstagramLoginService : IInstagramLoginService
         ArgumentException.ThrowIfNullOrWhiteSpace(accountKey);
 
         _logger.LogInformation("Logging out and removing session for {AccountKey}", accountKey);
+        await ReleaseBrowserAsync(accountKey, cancellationToken);
 
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
         var session = await context.InstagramAuthSessions
@@ -214,8 +238,77 @@ public sealed class InstagramLoginService : IInstagramLoginService
             await context.SaveChangesAsync(cancellationToken);
         }
 
-        await _profileService.DeleteProfileAsync(accountKey);
+        if (_profileService.GetProfileDirectory(accountKey) is { } profileDirectory && !await ForgetLoginAsync(accountKey, profileDirectory, cancellationToken))
+            throw new IOException("The saved login could not be deleted. Close the app, open it again and log out once more.");
+
+        // Another account may still be logged in here.
+        if (!await context.InstagramAuthSessions.AnyAsync(s => s.IsLoggedIn, cancellationToken))
+            await _accountLock.SetAsync(true);
+
         _logger.LogInformation("Logged out and deleted browser profile for {AccountKey}", accountKey);
+    }
+
+    /// <summary>
+    /// Deletes the whole browser profile, but gives the new one the same device numbers. Without them Instagram and Facebook
+    /// see an unknown device at every login, and ask for letters and codes again.
+    /// </summary>
+    private async Task<bool> ForgetLoginAsync(string accountKey, string profileDirectory, CancellationToken cancellationToken)
+    {
+        var device = await UseProfileAsync(profileDirectory, context => context.CookiesAsync(), cancellationToken);
+        if (!await _profileService.DeleteProfileAsync(accountKey))
+            return false;
+
+        var kept = (device ?? [])
+            .Where(c => DeviceCookies.Contains(c.Name))
+            .Select(c => new Cookie
+            {
+                Name = c.Name, Value = c.Value, Domain = c.Domain, Path = c.Path,
+                Expires = c.Expires, HttpOnly = c.HttpOnly, Secure = c.Secure, SameSite = c.SameSite
+            })
+            .ToList();
+
+        if (kept.Count > 0)
+        {
+            await UseProfileAsync(_profileService.GetOrCreateProfileDirectory(accountKey), async context =>
+            {
+                await context.AddCookiesAsync(kept);
+                return true;
+            }, cancellationToken);
+        }
+
+        return true;
+    }
+
+    private async Task<T?> UseProfileAsync<T>(string profileDirectory, Func<IBrowserContext, Task<T>> action, CancellationToken cancellationToken)
+    {
+        IPage? page = null;
+        try
+        {
+            page = await _browserService.LaunchPersistentContextAsync(profileDirectory, cancellationToken);
+            return await action(page.Context);
+        }
+        catch (PlaywrightException ex)
+        {
+            // Logging out must work without this too.
+            _logger.LogWarning(ex, "The browser could not keep the device numbers");
+            return default;
+        }
+        finally
+        {
+            await _browserService.CloseAsync(page);
+        }
+    }
+
+    /// <summary>A running job uses the login that is about to be deleted, so it stops first, after the person it is working on.</summary>
+    private async Task ReleaseBrowserAsync(string accountKey, CancellationToken cancellationToken)
+    {
+        foreach (var job in await _automationService.GetAllJobsAsync())
+        {
+            if (job.AccountKey == accountKey && job.Status is (JobStatus.Running or JobStatus.Pending))
+                await _automationService.PauseJobAsync(job.JobId);
+        }
+
+        await _browserService.WaitUntilFreeAsync(TimeSpan.FromSeconds(45), cancellationToken);
     }
 
     public async Task<IReadOnlyList<InstagramAuthSessionDto>> GetSessionsAsync(CancellationToken cancellationToken = default)
@@ -224,7 +317,7 @@ public sealed class InstagramLoginService : IInstagramLoginService
 
         return await context.InstagramAuthSessions
             .AsNoTracking()
-            .OrderByDescending(s => s.CreatedAt)
+            .OrderByDescending(s => s.LastLoginAt ?? s.CreatedAt)
             .Select(s => new InstagramAuthSessionDto
             {
                 Id = s.Id,
@@ -268,12 +361,12 @@ public sealed class InstagramLoginService : IInstagramLoginService
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    private async Task PersistSessionAsync(string accountKey, InstagramProfileInfo profileInfo, bool rememberSession, CancellationToken cancellationToken)
+    private async Task PersistSessionAsync(string accountKey, InstagramLoginResult login, bool rememberSession)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+        await using var context = await _contextFactory.CreateDbContextAsync();
 
         var existing = await context.InstagramAuthSessions
-            .FirstOrDefaultAsync(s => s.AccountKey == accountKey, cancellationToken);
+            .FirstOrDefaultAsync(s => s.AccountKey == accountKey);
 
         var profileDirectory = _profileService.GetOrCreateProfileDirectory(accountKey);
         var now = DateTime.UtcNow;
@@ -283,9 +376,9 @@ public sealed class InstagramLoginService : IInstagramLoginService
             context.InstagramAuthSessions.Add(new InstagramAuthSession
             {
                 AccountKey = accountKey,
-                Username = profileInfo.Username,
-                DisplayName = profileInfo.DisplayName,
-                ProfilePictureUrl = profileInfo.ProfilePictureUrl,
+                Username = login.Username,
+                DisplayName = login.DisplayName,
+                ProfilePictureUrl = login.ProfilePictureUrl,
                 ProfileDirectory = profileDirectory,
                 IsLoggedIn = true,
                 LastLoginAt = now,
@@ -297,9 +390,9 @@ public sealed class InstagramLoginService : IInstagramLoginService
         }
         else
         {
-            existing.Username = profileInfo.Username;
-            existing.DisplayName = profileInfo.DisplayName;
-            existing.ProfilePictureUrl = profileInfo.ProfilePictureUrl;
+            existing.Username = login.Username;
+            existing.DisplayName = login.DisplayName;
+            existing.ProfilePictureUrl = login.ProfilePictureUrl;
             existing.ProfileDirectory = profileDirectory;
             existing.IsLoggedIn = true;
             existing.LastLoginAt = now;
@@ -308,7 +401,7 @@ public sealed class InstagramLoginService : IInstagramLoginService
             existing.UpdatedAt = now;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        await context.SaveChangesAsync();
     }
 
     private async Task UpdateSessionStatusAsync(string accountKey, bool isLoggedIn, CancellationToken cancellationToken)

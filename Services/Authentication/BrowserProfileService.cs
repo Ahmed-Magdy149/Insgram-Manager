@@ -64,20 +64,45 @@ public sealed class BrowserProfileService : IBrowserProfileService
         if (profilePath is null)
             return false;
 
-        try
-        {
-            await Task.Run(() =>
-            {
-                Directory.Delete(profilePath, recursive: true);
-            });
-
+        var isDeleted = await RetryAsync(() => Directory.Delete(profilePath, recursive: true), $"delete {profilePath}");
+        if (isDeleted)
             _logger.LogInformation("Deleted browser profile directory: {ProfilePath}", profilePath);
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _logger.LogError(ex, "Failed to delete browser profile directory: {ProfilePath}", profilePath);
+
+        return isDeleted;
+    }
+
+    public async Task<bool> MoveProfileAsync(string fromAccountKey, string toAccountKey)
+    {
+        if (GetProfileDirectory(fromAccountKey) is not { } from)
             return false;
+
+        var to = Path.Combine(_rootProfilesDirectory, SanitizeAccountKey(toAccountKey));
+        if (Directory.Exists(to) && !await DeleteProfileAsync(toAccountKey))
+            return false;
+
+        return await RetryAsync(() => Directory.Move(from, to), $"move {from}");
+    }
+
+    /// <summary>Chrome keeps its files for a moment after it closes.</summary>
+    private async Task<bool> RetryAsync(Action action, string what)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await Task.Run(action);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt == 10)
+                {
+                    _logger.LogError(ex, "Could not {What}", what);
+                    return false;
+                }
+
+                await Task.Delay(500);
+            }
         }
     }
 

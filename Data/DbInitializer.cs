@@ -21,6 +21,7 @@ public static class DbInitializer
 
         try
         {
+            await EnableReadingWhileWritingAsync(context, logger);
             await EnsureCoreSchemaAsync(context, logger);
             await EnsureMigrationHistoryAsync(context, logger);
             await context.Database.MigrateAsync();
@@ -30,6 +31,30 @@ public static class DbInitializer
         {
             logger.LogError(ex, "Failed to apply database migrations.");
             throw;
+        }
+    }
+
+    /// <summary>
+    /// In WAL mode pages can read while a job saves. Without it the save fails with "database is locked".
+    /// The database file keeps this mode.
+    /// </summary>
+    private static async Task EnableReadingWhileWritingAsync(ApplicationDbContext context, ILogger logger)
+    {
+        var connection = context.Database.GetDbConnection();
+        await connection.OpenAsync();
+
+        try
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA journal_mode = WAL;";
+            var mode = await command.ExecuteScalarAsync() as string;
+
+            if (!string.Equals(mode, "wal", StringComparison.OrdinalIgnoreCase))
+                logger.LogWarning("The database stayed in {Mode} mode, so reading and writing can block each other.", mode);
+        }
+        finally
+        {
+            await connection.CloseAsync();
         }
     }
 

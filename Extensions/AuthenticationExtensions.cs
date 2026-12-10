@@ -20,6 +20,8 @@ public static class AuthenticationExtensions
         services.AddSingleton<IBrowserProfileService, BrowserProfileService>();
         services.AddSingleton<IInstagramBrowserService, InstagramBrowserService>();
         services.AddSingleton<Automation.Instagram.InstagramProfileActions>();
+        services.AddSingleton<Automation.Instagram.InstagramLoginActions>();
+        services.AddSingleton<IAccountLock, AccountLock>();
         services.AddScoped<IInstagramLoginService, InstagramLoginService>();
 
         services.AddScoped<IApplicationSessionService, ApplicationSessionService>();

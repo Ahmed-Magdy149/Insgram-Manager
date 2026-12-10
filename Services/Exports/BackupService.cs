@@ -54,9 +54,10 @@ public sealed class BackupService(
             if (r.Status is not (BackupStatus.Waiting or BackupStatus.NeedsAttention))
                 return;
 
+            // A window is only needed when the hidden browser could not go on alone.
+            r.ShowBrowser = r.Status == BackupStatus.NeedsAttention;
             r.Status = r.RequestedAt is null ? BackupStatus.Queued : BackupStatus.Waiting;
             r.NextCheckAt = DateTime.UtcNow;
-            r.ShowBrowser = true;
             r.Message = "Continuing...";
         }, cancellationToken);
 

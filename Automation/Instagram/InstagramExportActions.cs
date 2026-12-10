@@ -119,7 +119,14 @@ public sealed partial class InstagramExportActions(IOptions<BrowserAuthOptions> 
             else if (!await StepAsync(page, screen, state, isStuck) && isStuck)
                 problem = $"Finish this step yourself in the browser window: \"{screen.Title}\". {state.Hint} The app continues by itself after it.";
 
-            if (problem is not null && !told)
+            if (problem is not null && !request.ShowBrowser)
+            {
+                if (isStuck)
+                    return screen.NeedsSignIn
+                        ? "Instagram wants your password again for this step. Press Try again, and a window opens for it."
+                        : $"This step needs you: \"{screen.Title}\". Press Try again, and a window opens for it.";
+            }
+            else if (problem is not null && !told)
             {
                 told = true;
                 await tellUser(problem);
@@ -143,7 +150,7 @@ public sealed partial class InstagramExportActions(IOptions<BrowserAuthOptions> 
 
         if (await WaitForAsync(page, s => s.IsHome, patience, ask, cancellationToken) is null)
             return new(ExportCheckOutcome.NeedsUser, [],
-                "Instagram did not show your exports, probably because it wants you to sign in again. Press Check now and follow the browser window.");
+                "Instagram did not show your exports, probably because it wants you to sign in again. Press Check now, and a window opens for it.");
 
         // The list of exports loads after the rest of the window.
         await page.WaitForTimeoutAsync(3000);
@@ -166,7 +173,7 @@ public sealed partial class InstagramExportActions(IOptions<BrowserAuthOptions> 
 
             var files = await WaitForAsync(page, s => s.Has("Download your files") || downloads.Count > 0, patience, ask, cancellationToken);
             if (files is null)
-                return new(ExportCheckOutcome.NeedsUser, [], "Instagram did not open the download. Press Check now and follow the browser window.");
+                return new(ExportCheckOutcome.NeedsUser, [], "Instagram did not open the download. Press Check now, and a window opens for it.");
 
             if (downloads.Count == 0)
             {
@@ -179,7 +186,7 @@ public sealed partial class InstagramExportActions(IOptions<BrowserAuthOptions> 
 
                     if (await WaitForAsync(page, _ => downloads.Count > i, patience, ask, cancellationToken) is null)
                         return new(ExportCheckOutcome.NeedsUser, [],
-                            "The download did not start. Press Check now and follow the browser window. Instagram may ask for your password.");
+                            "The download did not start. Press Check now, and a window opens for it. Instagram may ask for your password.");
                 }
             }
 

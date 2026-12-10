@@ -3,6 +3,7 @@ using Insgram_Manager.Import.Models;
 using Insgram_Manager.Import.Parsers;
 using Insgram_Manager.Interfaces;
 using Insgram_Manager.Options;
+using Insgram_Manager.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -17,6 +18,7 @@ public sealed class ExportFolderWatcher(
     IDbContextFactory<ApplicationDbContext> contextFactory,
     IExportLibrary library,
     IDataOverviewService overview,
+    ISettingsService settings,
     IOptions<ImportOptions> options,
     ILogger<ExportFolderWatcher> logger) : BackgroundService
 {
@@ -63,6 +65,10 @@ public sealed class ExportFolderWatcher(
             .FirstOrDefault();
 
         if (file is null || file.Length == 0 || file.FullName == _lastAttempt)
+            return;
+
+        // Files from before the last login must not come back by themselves. The user can still add one by hand.
+        if (await settings.GetAsync<DateTime>(FreshStartService.IgnoreFilesBeforeKey) is { Success: true } start && file.LastWriteTimeUtc <= start.Data)
             return;
 
         await using (var context = await contextFactory.CreateDbContextAsync(cancellationToken))

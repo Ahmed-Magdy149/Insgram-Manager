@@ -29,6 +29,9 @@ public interface IBrowserProfileService
     /// </summary>
     Task<bool> DeleteProfileAsync(string accountKey);
 
+    /// <summary>Gives the profile of one key to another key, replacing what the other key had. Returns false when it could not.</summary>
+    Task<bool> MoveProfileAsync(string fromAccountKey, string toAccountKey);
+
     /// <summary>
     /// Returns the root directory containing all browser profiles.
     /// </summary>
@@ -65,6 +68,9 @@ public sealed record InstagramLoginResult
     public string? ProfilePictureUrl { get; init; }
 
     public string? Error { get; init; }
+
+    /// <summary>The login worked, but something after it did not.</summary>
+    public string? Warning { get; init; }
 
     public InstagramLoginStatus Status { get; init; }
 

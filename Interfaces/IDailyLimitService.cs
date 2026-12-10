@@ -20,4 +20,7 @@ public interface IDailyLimitService
     Task SetRemovalLimitAsync(int limit);
 
     Task<DailyUsage> GetUsageAsync(string accountKey, AutomationType type, CancellationToken cancellationToken = default);
+
+    /// <summary>Remembers today's usage before the jobs it is counted from are deleted.</summary>
+    Task CarryUsageOverAsync(CancellationToken cancellationToken = default);
 }

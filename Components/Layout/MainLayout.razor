@@ -1,18 +1,34 @@
 ﻿@inherits LayoutComponentBase
 @inject IThemeService ThemeService
+@inject IAccountLock AccountLock
+@inject NavigationManager NavigationManager
+@implements IDisposable
 
-<div class="app-shell">
-    <AppSidebar />
+@* After a logout only the login page is left, without the menu, the counts and the job of the old login. *@
+<div class="app-shell @(_isLocked == true ? "app-shell-locked" : null)">
+    @if (_isLocked == false)
+    {
+        <AppSidebar />
+    }
 
     <div class="app-body">
-        <AppHeader OnMenuToggle="ToggleDrawer" />
+        @if (_isLocked == false)
+        {
+            <AppHeader OnMenuToggle="ToggleDrawer" />
+        }
         <main class="app-content">
-            @Body
+            @if (_isLocked == false || (_isLocked == true && IsLoginPage))
+            {
+                @Body
+            }
         </main>
     </div>
 </div>
 
-<LiveNotifications />
+@if (_isLocked == false)
+{
+    <LiveNotifications />
+}
 
 @* Shows every message and confirmation window that the pages ask for. *@
 <AntContainer />
@@ -27,6 +43,38 @@
 
 @code {
     private bool _drawerVisible;
+    private bool? _isLocked;
+
+    private bool IsLoginPage => NavigationManager.ToBaseRelativePath(NavigationManager.Uri).Split('?', '#')[0] == "login";
+
+    protected override async Task OnInitializedAsync()
+    {
+        AccountLock.Changed += OnLockChanged;
+        await CheckLockAsync();
+    }
+
+    // Also runs when another page opens, because every navigation gives the layout a new Body.
+    protected override void OnParametersSet() => LeaveWhenLocked();
+
+    private async Task CheckLockAsync()
+    {
+        _isLocked = await AccountLock.IsLockedAsync();
+        LeaveWhenLocked();
+    }
+
+    private void LeaveWhenLocked()
+    {
+        if (_isLocked == true && !IsLoginPage)
+            NavigationManager.NavigateTo("login");
+    }
+
+    private void OnLockChanged() => InvokeAsync(async () =>
+    {
+        await CheckLockAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose() => AccountLock.Changed -= OnLockChanged;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

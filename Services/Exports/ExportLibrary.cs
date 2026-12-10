@@ -74,6 +74,38 @@ public sealed class ExportLibrary : IExportLibrary
         return await JsonSerializer.DeserializeAsync<List<ExportRecord>>(stream, Json, cancellationToken) ?? [];
     }
 
+    // Next to the library, so moving a large one takes no time and no extra space.
+    public string ArchiveRoot => Path.Combine(Path.GetDirectoryName(_root)!, "OldData");
+
+    public async Task MoveToAsync(string folder, CancellationToken cancellationToken = default)
+    {
+        await _writeLock.WaitAsync(cancellationToken);
+        try
+        {
+            _index = new();
+            if (!Directory.Exists(_root))
+                return;
+
+            // A photo that a page is still showing keeps its folder busy for a moment.
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    Directory.Move(_root, Path.Combine(folder, "ExportLibrary"));
+                    return;
+                }
+                catch (IOException) when (attempt < 10)
+                {
+                    await Task.Delay(500, cancellationToken);
+                }
+            }
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
     public string? FindMedia(string relativePath)
     {
         var path = GetMediaTarget(relativePath);

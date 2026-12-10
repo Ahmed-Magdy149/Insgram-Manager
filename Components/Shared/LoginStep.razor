@@ -1,0 +1,114 @@
+@inherits LoginStepBase
+
+<section class="panel">
+    @if (Screen is null)
+    {
+        <div class="row">
+            <Spin Size="@SpinSize.Small" />
+            <h2 class="panel-title">@Assistant.Step</h2>
+        </div>
+        <p class="note">This usually takes less than a minute. Stay on this page.</p>
+    }
+    else
+    {
+        <span class="step-site"><Icon Type="@(Provider == LoginProvider.Facebook ? "facebook" : "instagram")" /> @Provider</span>
+
+        @if (Screen.Title.Length > 0)
+        {
+            <h2 class="panel-title step-title" dir="auto">@Screen.Title</h2>
+        }
+
+        @if (ShowsPicture)
+        {
+            <p class="note">This is @Provider's own page. Click on it to choose, then type here and press Send.</p>
+            <form class="row" @onsubmit="TypeText">
+                <input class="field step-grow" aria-label="Text to type on the page" placeholder="Text to type where you clicked" @bind="TypedText" />
+                <Button Type="@ButtonType.Primary" HtmlType="submit">Send</Button>
+            </form>
+            <div class="step-picture">
+                <img src="@Screen.Picture" alt="The page that is open now" draggable="false" @onclick="ClickPicture" />
+            </div>
+        }
+        else
+        {
+            @foreach (var line in Screen.Lines)
+            {
+                <p dir="auto">@line</p>
+            }
+
+            <form class="step-form" @onsubmit="Submit">
+                @if (Screen.Captcha is not null)
+                {
+                    <img class="step-captcha" src="@Screen.Captcha" alt="The letters to copy" />
+                }
+
+                @foreach (var choice in Screen.Choices)
+                {
+                    <label class="step-choice" @key="choice.Id">
+                        <input type="radio" name="login-choice" checked="@choice.IsOn" @onchange="() => Pick(choice)" />
+                        <span dir="auto">@choice.Label</span>
+                    </label>
+                }
+
+                @foreach (var field in Screen.Fields)
+                {
+                    <label class="step-field" @key="field.Id">
+                        <span dir="auto">@(field.Label.Length > 0 ? field.Label : "Your answer")</span>
+                        <input class="field step-answer" type="@field.Type" autocomplete="@(field.Type == "password" ? "current-password" : "one-time-code")"
+                               dir="ltr" value="@GetAnswer(field)" @oninput="e => SetAnswer(field, e)" />
+                    </label>
+                }
+
+                @foreach (var check in Screen.Checks)
+                {
+                    <label class="step-check" @key="check.Id">
+                        <input type="checkbox" checked="@check.IsOn" @onchange="() => Pick(check)" />
+                        <span dir="auto">@check.Label</span>
+                    </label>
+                }
+
+                @if (IsWaitingElsewhere)
+                {
+                    <div class="row step-waiting"><Spin Size="@SpinSize.Small" /> <span>Waiting for you. This page moves on by itself.</span></div>
+                }
+
+                @if (PrimaryButton is { } primary)
+                {
+                    <Button Type="@ButtonType.Primary" Size="@ButtonSize.Large" Block HtmlType="submit" Loading="@Assistant.IsSending">@primary.Label</Button>
+                }
+                else if (Screen.Fields.Count > 0)
+                {
+                    <Button Type="@ButtonType.Primary" Size="@ButtonSize.Large" Block HtmlType="submit" Loading="@Assistant.IsSending">Send</Button>
+                }
+
+                @foreach (var button in Screen.Buttons.Where(b => b != PrimaryButton))
+                {
+                    <Button Size="@ButtonSize.Large" Block Disabled="@Assistant.IsSending" OnClick="() => Press(button)" @key="button.Id">
+                        <span dir="auto">@button.Label</span>
+                    </Button>
+                }
+            </form>
+        }
+    }
+
+    @if (IsInWindow)
+    {
+        <p class="note">A browser window is open on the computer too. Leave it open. You can answer here or there, and it closes by itself.</p>
+    }
+
+    <div class="row step-footer">
+        <Button OnClick="OnCancel">Cancel</Button>
+        <span class="spacer"></span>
+        @if (Screen is not null)
+        {
+            @if (Screen.CanBeDrawn)
+            {
+                <Button Type="@ButtonType.Link" OnClick="TogglePicture">@(Assistant.WantsPicture ? "Hide the real page" : "Show the real page")</Button>
+            }
+            @if (!IsInWindow)
+            {
+                <Button Type="@ButtonType.Link" OnClick="OnOpenWindow">Use a browser window instead</Button>
+            }
+        }
+    </div>
+</section>

@@ -1,0 +1,20 @@
+.step-site { display: flex; align-items: center; gap: 8px; color: var(--app-text-secondary); }
+.panel > .step-title { display: block; font-size: 22px; }
+.step-form { display: grid; gap: 14px; }
+.step-grow { flex: 1 1 180px; }
+
+.step-captcha { width: 100%; border: 1px solid var(--app-border); border-radius: 8px; background: #fff; }
+.step-field { display: grid; gap: 6px; }
+.step-answer { height: 56px; font-size: 24px; letter-spacing: 2px; }
+
+.step-choice { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--app-border-strong); border-radius: 8px; cursor: pointer; }
+.step-choice:has(input:checked) { background: var(--app-primary-soft); border-color: var(--app-primary); }
+.step-check { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.step-choice input, .step-check input { flex-shrink: 0; width: 18px; height: 18px; accent-color: var(--app-primary); }
+
+.step-waiting { padding: 16px; background: var(--app-primary-soft); border-radius: 8px; }
+.step-footer { padding-top: 14px; border-top: 1px solid var(--app-border); }
+
+/* The picture keeps its real size, so a click lands on the same spot of the page. */
+.step-picture { max-width: 100%; overflow: auto; border: 1px solid var(--app-border); border-radius: 8px; }
+.step-picture img { display: block; max-width: none; cursor: pointer; }

@@ -74,9 +74,10 @@ app.MapGet("/google-drive/callback", async (string? state, string? code, Insgram
     Results.LocalRedirect(await drive.CompleteConsentAsync(state, code, cancellationToken) ? "/import?drive=connected" : "/import?drive=failed"));
 
 // --- Photos and videos from the imported export ---
-app.MapGet("/export-media/{**path}", (string path, HttpContext http, Insgram_Manager.Interfaces.IExportLibrary library) =>
+app.MapGet("/export-media/{**path}", async (string path, HttpContext http, Insgram_Manager.Interfaces.IExportLibrary library,
+    Insgram_Manager.Interfaces.Authentication.IAccountLock accountLock) =>
 {
-    if (library.FindMedia(path) is not { } file)
+    if (await accountLock.IsLockedAsync() || library.FindMedia(path) is not { } file)
         return Results.NotFound();
 
     // Private photos: no other website may embed them, and no shared cache may keep them.

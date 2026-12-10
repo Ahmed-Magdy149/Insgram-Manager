@@ -364,3 +364,7 @@ FodyWeavers.xsd
 
 # Playwright browser profiles — contains cookies, session data, and user credentials
 browserprofiles/
+
+# SQLite working files next to the database
+*.db-wal
+*.db-shm

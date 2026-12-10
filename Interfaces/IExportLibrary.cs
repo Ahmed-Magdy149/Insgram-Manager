@@ -68,6 +68,12 @@ public interface IExportLibrary
 
     Task<IReadOnlyList<ExportRecord>> GetRecordsAsync(string key, CancellationToken cancellationToken = default);
 
+    /// <summary>Where the data of earlier logins is kept.</summary>
+    string ArchiveRoot { get; }
+
+    /// <summary>Moves everything in the library to another folder and leaves the library empty.</summary>
+    Task MoveToAsync(string folder, CancellationToken cancellationToken = default);
+
     /// <summary>Full path of a media file, or null when it is not in the library.</summary>
     string? FindMedia(string relativePath);
 }

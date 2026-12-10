@@ -16,6 +16,8 @@ namespace Insgram_Manager.BackgroundJobs;
 /// </summary>
 public sealed class BackgroundJobWorker : BackgroundService
 {
+    private static readonly TimeSpan RetryAfterError = TimeSpan.FromMinutes(2);
+
     private readonly AutomationService _automationService;
     private readonly IAutomationProgressService _progressService;
     private readonly Options.AutomationOptions _options;
@@ -131,12 +133,31 @@ public sealed class BackgroundJobWorker : BackgroundService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Job {JobId} could not be processed", signal.JobId);
+            await PauseAfterErrorAsync(signal, ex);
         }
         finally
         {
             if (hasBrowser)
                 _browserJobs.Release();
             _concurrencyLimiter.Release();
+        }
+    }
+
+    /// <summary>Without this the job would stay "In line" forever, because its signal already left the queue.</summary>
+    private async Task PauseAfterErrorAsync(QueuedJobSignal signal, Exception error)
+    {
+        try
+        {
+            var job = await _automationService.GetJobAsync(signal.JobId);
+            if (job?.Status is not (JobStatus.Pending or JobStatus.Running or JobStatus.Retrying))
+                return;
+
+            var message = $"The app had a problem and could not go on with this job: {error.GetBaseException().Message}";
+            await ApplyResultAsync(signal, new JobRunResult(JobStatus.Paused, message, DateTime.UtcNow + RetryAfterError));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Job {JobId} could not be paused after an error", signal.JobId);
         }
     }
 

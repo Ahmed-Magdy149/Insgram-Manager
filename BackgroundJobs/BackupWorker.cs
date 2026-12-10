@@ -89,7 +89,7 @@ public sealed class BackupWorker(
         catch (PlaywrightException ex)
         {
             logger.LogWarning(ex, "The browser stopped during backup {Id}", request.Id);
-            await NeedsAttentionAsync(request, "The browser window closed or Instagram did not load. Check your connection and continue.");
+            await NeedsAttentionAsync(request, "The browser closed or Instagram did not load. Check your connection and continue.");
         }
         catch (TimeoutException ex)
         {
@@ -111,7 +111,7 @@ public sealed class BackupWorker(
     {
         const string working = "Filling in Instagram's export window...";
 
-        var problem = await WithBrowserAsync(request, isVisible: true, async page =>
+        var problem = await WithBrowserAsync(request, async page =>
         {
             if (!await backups.UpdateAsync(request.Id, r => { r.Status = BackupStatus.Requesting; r.Message = working; }, cancellationToken))
                 throw new OperationCanceledException(cancellationToken);
@@ -148,7 +148,7 @@ public sealed class BackupWorker(
         }
         else
         {
-            var result = await WithBrowserAsync(request, request.ShowBrowser,
+            var result = await WithBrowserAsync(request,
                 page => exportActions.TryDownloadAsync(page, request, folder, text => TellAsync(request, text ?? WaitingMessage), cancellationToken),
                 cancellationToken);
 
@@ -221,7 +221,7 @@ public sealed class BackupWorker(
         });
     }
 
-    private async Task<T> WithBrowserAsync<T>(BackupRequest request, bool isVisible, Func<IPage, Task<T>> action, CancellationToken cancellationToken)
+    private async Task<T> WithBrowserAsync<T>(BackupRequest request, Func<IPage, Task<T>> action, CancellationToken cancellationToken)
     {
         var profileDirectory = profiles.GetProfileDirectory(request.AccountKey)
             ?? throw new InvalidOperationException("This account is not logged in on this computer. Open Login first.");
@@ -229,34 +229,12 @@ public sealed class BackupWorker(
         IPage? page = null;
         try
         {
-            page = await browser.LaunchPersistentContextAsync(profileDirectory, cancellationToken);
-            if (!isVisible)
-                await MinimizeAsync(page);
-
+            page = await browser.LaunchPersistentContextAsync(profileDirectory, cancellationToken, request.ShowBrowser);
             return await action(page);
         }
         finally
         {
             await browser.CloseAsync(page);
-        }
-    }
-
-    // Routine checks should not cover what the user is doing.
-    private async Task MinimizeAsync(IPage page)
-    {
-        try
-        {
-            var session = await page.Context.NewCDPSessionAsync(page);
-            var window = await session.SendAsync("Browser.getWindowForTarget");
-            await session.SendAsync("Browser.setWindowBounds", new Dictionary<string, object>
-            {
-                ["windowId"] = window!.Value.GetProperty("windowId").GetInt32(),
-                ["bounds"] = new Dictionary<string, object> { ["windowState"] = "minimized" }
-            });
-        }
-        catch (PlaywrightException ex)
-        {
-            logger.LogDebug(ex, "The browser window could not be minimized");
         }
     }
 

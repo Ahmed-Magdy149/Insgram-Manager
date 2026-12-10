@@ -24,7 +24,7 @@ namespace Insgram_Manager.Import.Services;
 public sealed class ImportService : IImportService
 {
     // The folder watcher, a backup and the Import page can all start an import. Two at once could store people twice.
-    private static readonly SemaphoreSlim ImportLock = new(1, 1);
+    internal static readonly SemaphoreSlim ImportLock = new(1, 1);
 
     private readonly IZipExtractionService _zipService;
     private readonly IFileSystemService _fileSystemService;
