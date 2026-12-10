@@ -7,7 +7,6 @@ using AntDesign;
 using Microsoft.AspNetCore.Components;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.JSInterop;
-using Microsoft.AspNetCore.SignalR.Client;
 
 namespace Insgram_Manager.Components.Pages;
 
@@ -33,9 +32,6 @@ public class DataExplorerPageBase : BaseComponent
     private IDbContextFactory<Data.ApplicationDbContext> DbContextFactory { get; set; } = default!;
 
     [Inject]
-    private IJSRuntime JSRuntime { get; set; } = default!;
-
-    [Inject]
     private IAutomationService AutomationService { get; set; } = default!;
 
     protected List<InstagramRelationship> FilteredItems { get; set; } = [];
@@ -58,37 +54,21 @@ public class DataExplorerPageBase : BaseComponent
     protected bool ShowStatus { get; set; } = true;
 
     private string? _lastSearchTerm;
-    private HubConnection? _hubConnection;
-
     protected override async Task OnInitializedAsync()
     {
         await LoadDataAsync();
-        await SetupSignalRConnectionAsync();
+        ListenForUpdates();
     }
 
-    private async Task SetupSignalRConnectionAsync()
+    private void ListenForUpdates()
     {
-        _hubConnection = new HubConnectionBuilder()
-            .WithUrl(LocalAddress.Hub)
-            .WithAutomaticReconnect()
-            .Build();
-
         foreach (var name in ReloadEvents)
         {
-            _hubConnection.On<object>(name, _ => InvokeAsync(async () =>
+            Listen(name, _ => InvokeAsync(async () =>
             {
                 await LoadDataAsync();
                 StateHasChanged();
             }));
-        }
-
-        try
-        {
-            await _hubConnection.StartAsync();
-        }
-        catch (Exception ex)
-        {
-            LogService.LogWarning("Failed to connect to SignalR hub for data explorer: {Message}", ex.Message);
         }
     }
 
@@ -130,23 +110,6 @@ public class DataExplorerPageBase : BaseComponent
         {
             IsLoading = false;
         }
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            if (_hubConnection is not null)
-            {
-                try
-                {
-                    _hubConnection.DisposeAsync().AsTask().Wait();
-                }
-                catch { }
-            }
-        }
-
-        base.Dispose(disposing);
     }
 
     protected async Task OnSearch()
@@ -303,8 +266,7 @@ public class DataExplorerPageBase : BaseComponent
     private async Task DownloadCsvAsync(string fileName, string csvContent)
     {
         var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csvContent)).ToArray();
-        var base64 = Convert.ToBase64String(bytes);
-        await JSRuntime.InvokeVoidAsync("downloadFileFromStream", fileName, $"data:text/csv;charset=utf-8;base64,{base64}");
+        await Platform.SaveFileAsync(fileName, "text/csv", bytes);
     }
 
     private static string EscapeCsv(string value)

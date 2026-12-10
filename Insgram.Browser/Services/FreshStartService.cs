@@ -1,3 +1,4 @@
+using Insgram_Manager.BackgroundJobs;
 using Insgram_Manager.Data;
 using Insgram_Manager.Domain.Enums;
 using Insgram_Manager.Import.Services;
@@ -19,9 +20,6 @@ public sealed class FreshStartService(
     IDataOverviewService overview,
     ILogger<FreshStartService> logger) : IFreshStartService
 {
-    /// <summary>Files in the Downloads folder older than this belong to the previous login and are not added by themselves.</summary>
-    public const string IgnoreFilesBeforeKey = "Import.IgnoreFilesBefore";
-
     private const int KeptArchives = 3;
 
     /// <summary>Logins, settings and the user's own categories stay.</summary>
@@ -42,7 +40,7 @@ public sealed class FreshStartService(
                 || await context.ImportRecords.AnyAsync(cancellationToken)
                 || await context.AutomationJobs.AnyAsync(cancellationToken);
 
-            await settings.SetAsync(IgnoreFilesBeforeKey, DateTime.UtcNow);
+            await settings.SetAsync(ExportFolderWatcher.IgnoreFilesBeforeKey, DateTime.UtcNow);
             if (!hasData)
                 return;
 

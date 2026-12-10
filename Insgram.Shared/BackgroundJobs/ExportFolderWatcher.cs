@@ -22,6 +22,9 @@ public sealed class ExportFolderWatcher(
     IOptions<ImportOptions> options,
     ILogger<ExportFolderWatcher> logger) : BackgroundService
 {
+    /// <summary>Files in the Downloads folder older than this belong to the previous login and are not added by themselves.</summary>
+    public const string IgnoreFilesBeforeKey = "Import.IgnoreFilesBefore";
+
     private readonly ImportOptions _options = options.Value;
     private (string Path, long Length)? _lastSeen;
     private string? _lastAttempt;
@@ -68,7 +71,7 @@ public sealed class ExportFolderWatcher(
             return;
 
         // Files from before the last login must not come back by themselves. The user can still add one by hand.
-        if (await settings.GetAsync<DateTime>(FreshStartService.IgnoreFilesBeforeKey) is { Success: true } start && file.LastWriteTimeUtc <= start.Data)
+        if (await settings.GetAsync<DateTime>(IgnoreFilesBeforeKey) is { Success: true } start && file.LastWriteTimeUtc <= start.Data)
             return;
 
         await using (var context = await contextFactory.CreateDbContextAsync(cancellationToken))

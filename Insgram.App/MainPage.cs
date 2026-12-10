@@ -1,34 +1,34 @@
+using Insgram_Manager.Components;
+using Insgram_Manager.Import.Parsers;
+using Insgram_Manager.Interfaces;
+using Microsoft.AspNetCore.Components.WebView.Maui;
+
 namespace InsgramApp;
 
-/// <summary>Shows the pages of the app, and a small start screen while they cannot be reached.</summary>
-public sealed partial class MainPage : ContentPage
+/// <summary>A small start screen while the database opens, and then the same pages as the website.</summary>
+public sealed class MainPage : ContentPage
 {
     private static readonly Color Brand = Color.FromArgb("#7A3DB0");
 
-    private readonly WebView _pages = new() { IsVisible = false };
+    private readonly AppWork _work;
+    private readonly IExportLibrary _library;
     private readonly Label _message = new() { FontSize = 15, TextColor = Color.FromArgb("#665C72") };
-    private readonly ActivityIndicator _busy = new() { Color = Brand, IsVisible = false, HorizontalOptions = LayoutOptions.Start };
-    private readonly Button _start = new()
+    private readonly ActivityIndicator _busy = new() { Color = Brand, HorizontalOptions = LayoutOptions.Start };
+    private readonly Button _retry = new()
     {
-        Text = "Open", BackgroundColor = Brand, TextColor = Colors.White, FontAttributes = FontAttributes.Bold, CornerRadius = 12, HeightRequest = 52
+        Text = "Try again", BackgroundColor = Brand, TextColor = Colors.White, FontAttributes = FontAttributes.Bold, CornerRadius = 12, HeightRequest = 52
     };
 
-    private readonly VerticalStackLayout _form;
-    private readonly Grid _startScreen;
-
-    public MainPage()
+    public MainPage(AppWork work, IExportLibrary library)
     {
-        _form = new VerticalStackLayout
-        {
-            Spacing = 14,
-            Children =
-            {
-                new Label { Text = "Insgram Manager", FontSize = 26, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#211A29") },
-                _message, _busy, _start
-            }
-        };
+        _work = work;
+        _library = library;
+        _retry.Clicked += async (_, _) => await OpenAsync();
 
-        _startScreen = new Grid
+        // Keeps the pages clear of the clock, the camera and the keyboard.
+        SafeAreaEdges = SafeAreaEdges.All;
+        BackgroundColor = Color.FromArgb("#43196B");
+        Content = new Grid
         {
             Padding = 20,
             Background = new LinearGradientBrush(
@@ -39,60 +39,61 @@ public sealed partial class MainPage : ContentPage
                 {
                     BackgroundColor = Colors.White, StrokeThickness = 0, Padding = 26, MaximumWidthRequest = 420, VerticalOptions = LayoutOptions.Center,
                     StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 22 },
-                    Content = _form
+                    Content = new VerticalStackLayout
+                    {
+                        Spacing = 14,
+                        Children =
+                        {
+                            new Label { Text = "Insgram Manager", FontSize = 26, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#211A29") },
+                            _message, _busy, _retry
+                        }
+                    }
                 }
             }
         };
 
-        // Keeps the pages clear of the clock, the camera and the keyboard.
-        Content = new Grid { SafeAreaEdges = SafeAreaEdges.All, Children = { _pages, _startScreen } };
-        BackgroundColor = Color.FromArgb("#43196B");
-
-        _pages.Navigated += OnNavigated;
-        _start.Clicked += async (_, _) => await ConnectAsync();
-        Loaded += async (_, _) => await PrepareAsync();
+        Loaded += OnLoaded;
     }
 
-    /// <summary>Finds the address of the app on this kind of device, then opens it.</summary>
-    private partial Task PrepareAsync();
+    private async void OnLoaded(object? sender, EventArgs e)
+    {
+        Loaded -= OnLoaded;
+        await OpenAsync();
+    }
 
-    private partial Task ConnectAsync();
+    private async Task OpenAsync()
+    {
+        Show("Starting...", isBusy: true);
+        if (await _work.StartAsync() is { } problem)
+        {
+            Show(problem, isBusy: false);
+            return;
+        }
 
-    private void ShowBusy(string message)
+        var pages = new BlazorWebView { HostPage = "wwwroot/index.html", BackgroundColor = BackgroundColor };
+        pages.RootComponents.Add(new RootComponent { Selector = "#app", ComponentType = typeof(Routes) });
+        pages.WebResourceRequested += ShowMedia;
+        Content = pages;
+    }
+
+    private void Show(string message, bool isBusy)
     {
         _message.Text = message;
-        _busy.IsVisible = _busy.IsRunning = true;
-        _start.IsVisible = false;
+        _busy.IsVisible = _busy.IsRunning = isBusy;
+        _retry.IsVisible = !isBusy;
     }
 
-    private void ShowProblem(string message)
+    /// <summary>Photos and videos of the imported export. On the website the server answers these addresses.</summary>
+    private void ShowMedia(object? sender, WebViewWebResourceRequestedEventArgs e)
     {
-        _message.Text = message;
-        _busy.IsVisible = _busy.IsRunning = false;
-        _start.IsVisible = true;
-        _pages.IsVisible = false;
-        _startScreen.IsVisible = true;
-    }
+        const string prefix = "/export-media/";
+        if (!e.Uri.AbsolutePath.StartsWith(prefix, StringComparison.Ordinal))
+            return;
 
-    private void OnNavigated(object? sender, WebNavigatedEventArgs e)
-    {
-        if (e.Result == WebNavigationResult.Success)
-        {
-            _pages.IsVisible = true;
-            _startScreen.IsVisible = false;
-        }
-        else if (e.Result != WebNavigationResult.Cancel)
-        {
-            ShowProblem(UnreachableMessage);
-        }
-    }
-
-    protected override bool OnBackButtonPressed()
-    {
-        if (!_pages.IsVisible || !_pages.CanGoBack)
-            return base.OnBackButtonPressed();
-
-        _pages.GoBack();
-        return true;
+        e.Handled = true;
+        if (_library.FindMedia(Uri.UnescapeDataString(e.Uri.AbsolutePath[prefix.Length..])) is { } file)
+            e.SetResponse(200, "OK", ExportCatalog.GetMediaType(file) ?? "application/octet-stream", File.OpenRead(file));
+        else
+            e.SetResponse(404, "Not Found");
     }
 }

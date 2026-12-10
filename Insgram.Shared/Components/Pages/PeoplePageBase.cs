@@ -6,7 +6,6 @@ using Insgram_Manager.Domain.Enums;
 using Insgram_Manager.Interfaces;
 using Insgram_Manager.Services.People;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.JSInterop;
 
 namespace Insgram_Manager.Components.Pages;
@@ -15,11 +14,10 @@ namespace Insgram_Manager.Components.Pages;
 /// Code-behind for the People page: compare followers and following, search, categorize,
 /// pick people, and start background jobs on them.
 /// </summary>
-public class PeoplePageBase : BaseComponent, IAsyncDisposable
+public class PeoplePageBase : BaseComponent
 {
     [Inject] private IPeopleService PeopleService { get; set; } = default!;
     [Inject] private IAutomationService AutomationService { get; set; } = default!;
-    [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
 
     private static readonly PeopleSegment[] MainSegments =
     [
@@ -41,8 +39,6 @@ public class PeoplePageBase : BaseComponent, IAsyncDisposable
         ["ImportCompleted", "AutomationJobStarted", "AutomationJobCompleted", "AutomationJobPaused", "AutomationJobFailed", "AutomationJobCancelled"];
 
     private IReadOnlyList<Person> _people = [];
-    private HubConnection? _hubConnection;
-
     protected List<Person> Visible { get; private set; } = [];
     protected Dictionary<PeopleSegment, int> SegmentCounts { get; private set; } = [];
     protected HashSet<string> Selected { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -73,7 +69,7 @@ public class PeoplePageBase : BaseComponent, IAsyncDisposable
     {
         Segment = GetRequestedSegment();
         await ReloadAsync();
-        await ConnectAsync();
+        ListenForUpdates();
     }
 
     protected override void OnParametersSet()
@@ -279,9 +275,7 @@ public class PeoplePageBase : BaseComponent, IAsyncDisposable
 
         // The byte order mark makes Excel read Arabic correctly.
         byte[] bytes = [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(csv.ToString())];
-        await JSRuntime.InvokeVoidAsync("downloadFileFromStream",
-            $"instagram-{name}-{DateTime.Now:yyyyMMdd-HHmm}.csv",
-            $"data:text/csv;base64,{Convert.ToBase64String(bytes)}");
+        await Platform.SaveFileAsync($"instagram-{name}-{DateTime.Now:yyyyMMdd-HHmm}.csv", "text/csv", bytes);
     }
 
     private static string YesNo(bool value) => value ? "Yes" : "No";
@@ -305,37 +299,15 @@ public class PeoplePageBase : BaseComponent, IAsyncDisposable
         _ => "default"
     };
 
-    private async Task ConnectAsync()
+    private void ListenForUpdates()
     {
-        _hubConnection = new HubConnectionBuilder()
-            .WithUrl(LocalAddress.Hub)
-            .WithAutomaticReconnect()
-            .Build();
-
         foreach (var name in ReloadEvents)
         {
-            _hubConnection.On<object>(name, _ => InvokeAsync(async () =>
+            Listen(name, _ => InvokeAsync(async () =>
             {
                 await ReloadAsync();
                 StateHasChanged();
             }));
         }
-
-        try
-        {
-            await _hubConnection.StartAsync();
-        }
-        catch (Exception ex)
-        {
-            LogService.LogWarning("Live updates are unavailable on the People page: {Message}", ex.Message);
-        }
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_hubConnection is not null)
-            await _hubConnection.DisposeAsync();
-
-        Dispose();
     }
 }

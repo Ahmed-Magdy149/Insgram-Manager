@@ -19,7 +19,7 @@ namespace Insgram_Manager.Import.Services;
 /// <summary>
 /// Import service that orchestrates the full import pipeline:
 /// ZIP validation → extraction → file detection → HTML parsing → DTO conversion → validation → SQLite persistence.
-/// Runs asynchronously with real-time progress updates via SignalR.
+/// Runs asynchronously with real-time progress updates.
 /// </summary>
 public sealed class ImportService : IImportService
 {

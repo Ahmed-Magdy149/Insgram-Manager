@@ -1,29 +1,27 @@
 using Insgram_Manager.Domain.Enums;
-using Insgram_Manager.Hubs;
 using Insgram_Manager.Interfaces;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 
 namespace Insgram_Manager.Services;
 
 /// <summary>
-/// SignalR-based implementation of IAutomationProgressService.
-/// Broadcasts automation job events to all connected clients.
+/// Implementation of IAutomationProgressService.
+/// Broadcasts automation job events to all open pages.
 /// </summary>
 public sealed class AutomationProgressService : IAutomationProgressService
 {
-    private readonly IHubContext<NotificationHub> _hubContext;
+    private readonly LiveUpdates _updates;
     private readonly IDataOverviewService _overview;
     private readonly ILogger<AutomationProgressService> _logger;
 
     public event Action? JobsChanged;
 
     public AutomationProgressService(
-        IHubContext<NotificationHub> hubContext,
+        LiveUpdates updates,
         IDataOverviewService overview,
         ILogger<AutomationProgressService> logger)
     {
-        _hubContext = hubContext;
+        _updates = updates;
         _overview = overview;
         _logger = logger;
     }
@@ -101,6 +99,6 @@ public sealed class AutomationProgressService : IAutomationProgressService
     private Task SendAsync(string name, object payload)
     {
         JobsChanged?.Invoke();
-        return _hubContext.Clients.All.SendAsync(name, payload);
+        return _updates.SendAsync(name, payload);
     }
 }

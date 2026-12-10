@@ -4,14 +4,13 @@ using Insgram_Manager.Domain.Enums;
 using Insgram_Manager.Interfaces;
 using Insgram_Manager.Interfaces.Authentication;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.SignalR.Client;
 
 namespace Insgram_Manager.Components.Shared;
 
 /// <summary>
 /// Code-behind for the backup panel: one window with every export choice, and the progress of recent backups.
 /// </summary>
-public class BackupPanelBase : BaseComponent, IAsyncDisposable
+public class BackupPanelBase : BaseComponent
 {
     [Inject] private IBackupService BackupService { get; set; } = default!;
     [Inject] private IGoogleDriveService GoogleDriveService { get; set; } = default!;
@@ -24,10 +23,8 @@ public class BackupPanelBase : BaseComponent, IAsyncDisposable
         {
             BackupDateRange.AllTime, BackupDateRange.LastWeek, BackupDateRange.LastMonth, BackupDateRange.LastThreeMonths,
             BackupDateRange.LastSixMonths, BackupDateRange.LastYear, BackupDateRange.LastThreeYears
-        }.Select(r => (r, InstagramExportActions.GetLabel(r)))
+        }.Select(r => (r, BackupText.GetLabel(r)))
     ];
-
-    private HubConnection? _hubConnection;
 
     protected IReadOnlyList<BackupRequest> Requests { get; private set; } = [];
     protected IReadOnlyList<InstagramAuthSessionDto> Accounts { get; private set; } = [];
@@ -42,9 +39,7 @@ public class BackupPanelBase : BaseComponent, IAsyncDisposable
     protected string ClientSecret { get; set; } = string.Empty;
 
     /// <summary>The address to register in Google Cloud. It must match exactly.</summary>
-    protected string RedirectUri => NavigationManager.ToAbsoluteUri("google-drive/callback").ToString();
-
-    protected bool IsOnComputer => new Uri(NavigationManager.Uri).IsLoopback;
+    protected string RedirectUri => Platform.DriveRedirectUri;
 
     protected bool CanStart =>
         !IsStarting && Options.AccountKey.Length > 0 && (Options.Destination == BackupDestination.Device || IsDriveConnected);
@@ -53,7 +48,7 @@ public class BackupPanelBase : BaseComponent, IAsyncDisposable
     {
         Requests = await BackupService.GetRecentAsync();
         await LoadAccountsAsync();
-        await ConnectAsync();
+        ListenForUpdates();
 
         var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(NavigationManager.Uri).Query);
         if (query.TryGetValue("drive", out var drive))
@@ -156,7 +151,7 @@ public class BackupPanelBase : BaseComponent, IAsyncDisposable
     }
 
     protected async Task ConnectDriveAsync() =>
-        NavigationManager.NavigateTo(await GoogleDriveService.CreateConsentUrlAsync(RedirectUri), forceLoad: true);
+        await Platform.OpenDriveConsentAsync(await GoogleDriveService.CreateConsentUrlAsync(RedirectUri));
 
     protected async Task DisconnectDriveAsync()
     {
@@ -170,7 +165,7 @@ public class BackupPanelBase : BaseComponent, IAsyncDisposable
         IsDriveConnected = IsDriveConfigured && await GoogleDriveService.IsConnectedAsync();
     }
 
-    protected static string GetRangeLabel(BackupDateRange range) => InstagramExportActions.GetLabel(range);
+    protected static string GetRangeLabel(BackupDateRange range) => BackupText.GetLabel(range);
 
     protected static string GetStatusLabel(BackupStatus status) => status switch
     {
@@ -190,34 +185,12 @@ public class BackupPanelBase : BaseComponent, IAsyncDisposable
         _ => "blue"
     };
 
-    private async Task ConnectAsync()
+    private void ListenForUpdates()
     {
-        _hubConnection = new HubConnectionBuilder()
-            .WithUrl(LocalAddress.Hub)
-            .WithAutomaticReconnect()
-            .Build();
-
-        _hubConnection.On<object>("BackupChanged", _ => InvokeAsync(async () =>
+        Listen("BackupChanged", _ => InvokeAsync(async () =>
         {
             Requests = await BackupService.GetRecentAsync();
             StateHasChanged();
         }));
-
-        try
-        {
-            await _hubConnection.StartAsync();
-        }
-        catch (Exception ex)
-        {
-            LogService.LogWarning("Live backup progress is unavailable: {Message}", ex.Message);
-        }
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_hubConnection is not null)
-            await _hubConnection.DisposeAsync();
-
-        Dispose();
     }
 }

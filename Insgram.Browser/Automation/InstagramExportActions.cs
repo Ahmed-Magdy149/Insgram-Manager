@@ -40,17 +40,6 @@ public sealed partial class InstagramExportActions(IOptions<BrowserAuthOptions> 
     private readonly TimeSpan _userTimeout = TimeSpan.FromSeconds(options.Value.LoginTimeoutSeconds * 2);
     private readonly TimeSpan _stuckAfter = TimeSpan.FromSeconds(options.Value.ExportStuckSeconds);
 
-    public static string GetLabel(BackupDateRange range) => range switch
-    {
-        BackupDateRange.LastWeek => "Last week",
-        BackupDateRange.LastMonth => "Last month",
-        BackupDateRange.LastThreeMonths => "Last 3 months",
-        BackupDateRange.LastSixMonths => "Last 6 months",
-        BackupDateRange.LastYear => "Last year",
-        BackupDateRange.LastThreeYears => "Last 3 years",
-        _ => "All time"
-    };
-
     /// <summary>
     /// Goes through the export screens. Returns null when Instagram accepted the request, otherwise the reason it did not.
     /// Never presses "Start export" before the date range and format on the summary match the request.
@@ -217,7 +206,7 @@ public sealed partial class InstagramExportActions(IOptions<BrowserAuthOptions> 
     private async Task<bool> StepAsync(IPage page, ExportScreen screen, RequestState state, bool isStuck)
     {
         var request = state.Request;
-        var range = GetLabel(request.DateRange);
+        var range = BackupText.GetLabel(request.DateRange);
 
         if (screen.Has(StartExport))
         {

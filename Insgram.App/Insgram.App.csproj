@@ -1,8 +1,8 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk.Razor">
 
-  <!-- One project for the desktop app and the phone app. Both show the pages of "Insgram Manager", so every screen is written once. -->
+  <!-- The desktop app and the phone app. Both run the code of Insgram.Shared inside themselves and need no website. -->
   <PropertyGroup>
-    <TargetFrameworks>net11.0-android;net11.0-windows10.0.19041.0</TargetFrameworks>
+    <TargetFrameworks>net10.0-android;net10.0-windows10.0.19041.0</TargetFrameworks>
     <OutputType>Exe</OutputType>
     <RootNamespace>InsgramApp</RootNamespace>
     <AssemblyName>InsgramManager</AssemblyName>
@@ -13,8 +13,8 @@
 
     <ApplicationTitle>Insgram Manager</ApplicationTitle>
     <ApplicationId>com.insgrammanager.app</ApplicationId>
-    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
-    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>2.0</ApplicationDisplayVersion>
+    <ApplicationVersion>2</ApplicationVersion>
 
     <IsAndroid>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)').Equals('android'))</IsAndroid>
     <IsWindows>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)').Equals('windows'))</IsWindows>
@@ -23,6 +23,9 @@
   <PropertyGroup Condition="'$(IsAndroid)' == 'True'">
     <SupportedOSPlatformVersion>29.0</SupportedOSPlatformVersion>
     <AndroidPackageFormats>apk</AndroidPackageFormats>
+    <!-- The database and the settings find their classes by name, and removing unused code would break that. -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <RunAOTCompilation>false</RunAOTCompilation>
   </PropertyGroup>
 
   <!-- Runs by double click, without an installer. -->
@@ -40,15 +43,21 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+    <EmbeddedResource Include="..\appsettings.json" LogicalName="appsettings.json" />
   </ItemGroup>
 
-  <!-- The desktop app carries the website inside it, in the "server" folder. -->
-  <Target Name="AddServerToBuild" AfterTargets="Build" Condition="'$(IsWindows)' == 'True' and '$(_IsPublishing)' != 'true'">
-    <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\..\Insgram Manager.csproj&quot; -c Release -r win-x64 --self-contained -o &quot;$([System.IO.Path]::GetFullPath('$(OutDir)'))server&quot; -v quiet --nologo" />
-  </Target>
-  <Target Name="AddServerToPublish" AfterTargets="Publish" Condition="'$(IsWindows)' == 'True'">
-    <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\..\Insgram Manager.csproj&quot; -c Release -r win-x64 --self-contained -o &quot;$([System.IO.Path]::GetFullPath('$(PublishDir)'))server&quot; -v quiet --nologo" />
-  </Target>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.0" />
+    <PackageReference Include="Serilog.Extensions.Logging" Version="9.0.0" />
+    <PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
+    <ProjectReference Include="..\Insgram.Shared\Insgram.Shared.csproj" />
+  </ItemGroup>
+
+  <!-- A phone cannot run the Chrome browser that this one controls. -->
+  <ItemGroup Condition="'$(IsWindows)' == 'True'">
+    <ProjectReference Include="..\Insgram.Browser\Insgram.Browser.csproj" />
+  </ItemGroup>
 
 </Project>

@@ -1,0 +1,48 @@
+@page "/instagram-app"
+@layout MainLayout
+@inherits InstagramAppPageBase
+
+<PageTitle>Instagram on this phone &middot; Insgram Manager</PageTitle>
+
+<div class="page">
+    <div>
+        <h1 class="page-title">Instagram on this phone</h1>
+        <p class="page-subtitle">The app works in your own Instagram app, where you are already logged in. It never sees your password.</p>
+    </div>
+
+    @if (!IsInstalled)
+    {
+        <Alert Type="@AlertType.Warning" ShowIcon Message="@("Install Instagram on this phone and log in there first.")" />
+    }
+    else if (IsAllowed)
+    {
+        <section class="panel">
+            <h2 class="panel-title"><Icon Type="check-circle" /> Everything is ready</h2>
+            <p>Choose people on "Compare and remove" and start. Instagram opens by itself, and the app comes back when it is done.</p>
+            <p class="note">Leave the phone alone while it works. To stop, leave Instagram or lock the phone. The job then pauses and nothing is lost.</p>
+            <div class="row">
+                <a class="ant-btn ant-btn-primary" href="people">Open Compare and remove</a>
+                <Button OnClick="OpenPermission">Change the permission</Button>
+            </div>
+        </section>
+    }
+    else
+    {
+        <section class="panel">
+            <h2 class="panel-title">Allow it once</h2>
+            <p>Android must allow this app to press the buttons in Instagram. It is only used in Instagram, and only while a job runs.</p>
+            <ol>
+                <li>Press the button below and choose Insgram Manager. On some phones it is under "Downloaded apps"</li>
+                <li>Turn it on and press Allow</li>
+                <li>Come back here</li>
+            </ol>
+            <Button Type="@ButtonType.Primary" Size="@ButtonSize.Large" OnClick="OpenPermission">Open the permission</Button>
+        </section>
+
+        <section class="panel">
+            <h2 class="panel-title">If Android says "Restricted setting"</h2>
+            <p>Open the app details, press the three dots at the top, and choose "Allow restricted settings". Then try again.</p>
+            <Button OnClick="OpenAppDetails">Open the app details</Button>
+        </section>
+    }
+</div>

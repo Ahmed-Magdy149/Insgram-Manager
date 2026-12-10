@@ -1,5 +1,7 @@
 <Solution>
   <Project Path="Insgram Manager.csproj" />
+  <Project Path="Insgram.Shared/Insgram.Shared.csproj" />
+  <Project Path="Insgram.Browser/Insgram.Browser.csproj" />
   <Project Path="Insgram.App/Insgram.App.csproj">
     <Deploy />
   </Project>

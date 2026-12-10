@@ -1,0 +1,23 @@
+@inherits BaseComponent
+@inject IServiceProvider Services
+
+<section class="panel">
+    <h2 class="panel-title"><Icon Type="instagram" /> I don't have the file yet</h2>
+    <p class="note">Ask Instagram for it once. You are already logged in there.</p>
+
+    <ol class="backup-steps">
+        <li>Open the page and choose Create export, then Export to device</li>
+        <li>Choose Followers and following, all time, and the format HTML</li>
+        <li>Instagram tells you when the file is ready. Download it, then add it here</li>
+    </ol>
+
+    <Button Type="@ButtonType.Primary" Size="@ButtonSize.Large" Block OnClick="OpenAsync">Open it in Instagram</Button>
+</section>
+
+@code {
+    private async Task OpenAsync()
+    {
+        if (Services.GetService<IInstagramApp>() is { } instagram)
+            await instagram.OpenExportPageAsync();
+    }
+}

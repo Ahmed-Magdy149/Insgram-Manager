@@ -43,10 +43,20 @@
                     <span>My lists really got much shorter, so mark the missing people as removed</span>
                 </label>
             </details>
-            <p class="note">A new Instagram file in your Downloads folder is also added by itself while the app is running.</p>
+            @if (!Platform.UsesInstagramApp)
+            {
+                <p class="note">A new Instagram file in your Downloads folder is also added by itself while the app is running.</p>
+            }
         </section>
 
-        <BackupPanel />
+        @if (Platform.UsesInstagramApp)
+        {
+            <PhoneExportGuide />
+        }
+        else
+        {
+            <BackupPanel />
+        }
     </div>
 
     @if (Overview?.LastImport is { } import)

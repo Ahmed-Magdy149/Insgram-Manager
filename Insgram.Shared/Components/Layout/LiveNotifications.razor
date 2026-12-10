@@ -1,25 +1,15 @@
 @using System.Text.Json
-@using Microsoft.AspNetCore.SignalR.Client
-@inject LocalAddress LocalAddress
+@inject LiveUpdates Updates
 @inject IMessageService MessageService
-@inject ILogger<LiveNotifications> Logger
-@implements IAsyncDisposable
+@implements IDisposable
 
 @* Shows a message on every page when a background import or job ends. *@
 
 @code {
-    private HubConnection? _hubConnection;
+    private readonly List<IDisposable> _listeners = [];
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override void OnInitialized()
     {
-        if (!firstRender)
-            return;
-
-        _hubConnection = new HubConnectionBuilder()
-            .WithUrl(LocalAddress.Hub)
-            .WithAutomaticReconnect()
-            .Build();
-
         On("ImportStarted", _ => MessageService.Info("Importing your Instagram data..."));
         On("ImportCompleted", _ => MessageService.Success("Your Instagram data is ready. The menu and the dashboard are up to date."));
         On("ImportFailed", data => MessageService.Error($"Import failed: {Read(data, "error")}"));
@@ -35,26 +25,13 @@
             if (Read(data, "status") == "NeedsAttention")
                 MessageService.Warning($"Your backup needs you. {Read(data, "message")}", 10);
         });
-
-        try
-        {
-            await _hubConnection.StartAsync();
-        }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "Live notifications are unavailable");
-        }
     }
 
     private void On(string name, Action<JsonElement> show) =>
-        _hubConnection!.On<JsonElement>(name, data => InvokeAsync(() => show(data)));
+        _listeners.Add(Updates.On(name, data => InvokeAsync(() => show(data))));
 
     private static string? Read(JsonElement data, string property) =>
         data.TryGetProperty(property, out var value) ? value.ToString() : null;
 
-    public async ValueTask DisposeAsync()
-    {
-        if (_hubConnection is not null)
-            await _hubConnection.DisposeAsync();
-    }
+    public void Dispose() => _listeners.ForEach(l => l.Dispose());
 }

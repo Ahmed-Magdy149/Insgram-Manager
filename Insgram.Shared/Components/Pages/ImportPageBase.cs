@@ -5,7 +5,6 @@ using Insgram_Manager.Infrastructure;
 using Insgram_Manager.Interfaces;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.SignalR.Client;
 
 namespace Insgram_Manager.Components.Pages;
 
@@ -13,7 +12,7 @@ namespace Insgram_Manager.Components.Pages;
 /// Code-behind for "Get my data": adds a file, follows every running import (also the automatic ones),
 /// and shows what the newest file brought.
 /// </summary>
-public class ImportPageBase : DataOverviewComponentBase, IAsyncDisposable
+public class ImportPageBase : DataOverviewComponentBase
 {
     private const long MaxUploadSizeBytes = 4L * 1024L * 1024L * 1024L;
 
@@ -30,12 +29,10 @@ public class ImportPageBase : DataOverviewComponentBase, IAsyncDisposable
     protected int ProgressPercent { get; private set; }
     protected string ProgressText { get; private set; } = string.Empty;
 
-    private HubConnection? _hubConnection;
-
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync();
-        await ConnectAsync();
+        ListenForUpdates();
     }
 
     protected async Task HandleFileChange(InputFileChangeEventArgs e)
@@ -104,13 +101,8 @@ public class ImportPageBase : DataOverviewComponentBase, IAsyncDisposable
         StateHasChanged();
     }
 
-    private async Task ConnectAsync()
+    private void ListenForUpdates()
     {
-        _hubConnection = new HubConnectionBuilder()
-            .WithUrl(LocalAddress.Hub)
-            .WithAutomaticReconnect()
-            .Build();
-
         On("ImportStarted", data =>
         {
             if (!IsImporting)
@@ -129,19 +121,10 @@ public class ImportPageBase : DataOverviewComponentBase, IAsyncDisposable
             IsImporting = false;
             ErrorMessage = $"The file could not be added: {Read(data, "error")}";
         });
-
-        try
-        {
-            await _hubConnection.StartAsync();
-        }
-        catch (Exception ex)
-        {
-            LogService.LogWarning("Live import progress is unavailable: {Message}", ex.Message);
-        }
     }
 
     private void On(string name, Action<JsonElement> handle) =>
-        _hubConnection!.On<JsonElement>(name, data => InvokeAsync(() =>
+        Listen(name, data => InvokeAsync(() =>
         {
             handle(data);
             StateHasChanged();
@@ -149,12 +132,4 @@ public class ImportPageBase : DataOverviewComponentBase, IAsyncDisposable
 
     private static string? Read(JsonElement data, string property) =>
         data.TryGetProperty(property, out var value) ? value.ToString() : null;
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_hubConnection is not null)
-            await _hubConnection.DisposeAsync();
-
-        Dispose();
-    }
 }

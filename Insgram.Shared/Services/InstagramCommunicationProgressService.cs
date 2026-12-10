@@ -1,24 +1,22 @@
 using Insgram_Manager.Interfaces;
-using Insgram_Manager.Hubs;
-using Microsoft.AspNetCore.SignalR;
 
 namespace Insgram_Manager.Services;
 
 /// <summary>
-/// SignalR broadcaster for Instagram communication updates.
+/// Live updates for Instagram communication updates.
 /// </summary>
 public sealed class InstagramCommunicationProgressService : IInstagramCommunicationProgressService
 {
-    private readonly IHubContext<NotificationHub> _hubContext;
+    private readonly LiveUpdates _updates;
 
-    public InstagramCommunicationProgressService(IHubContext<NotificationHub> hubContext)
+    public InstagramCommunicationProgressService(LiveUpdates updates)
     {
-        _hubContext = hubContext;
+        _updates = updates;
     }
 
     public Task NotifyCommunicationChangedAsync(string accountKey, string reason)
     {
-        return _hubContext.Clients.All.SendAsync("InstagramCommunicationChanged", new
+        return _updates.SendAsync("InstagramCommunicationChanged", new
         {
             accountKey,
             reason,

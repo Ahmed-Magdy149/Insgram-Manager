@@ -1,0 +1,17 @@
+.backup-steps { flex: 1; display: grid; gap: 10px; align-content: start; margin: 0; padding-inline-start: 20px; }
+.backup-item { padding-top: 14px; border-top: 1px solid var(--app-border); }
+.backup-details { display: flex; flex-direction: column; flex: 1 1 320px; overflow-wrap: anywhere; }
+
+.backup-form { display: grid; gap: 18px; }
+.backup-form > label { display: grid; gap: 6px; }
+.backup-form fieldset { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.backup-form legend { margin: 0 0 6px; font-size: inherit; color: inherit; border: 0; }
+
+.backup-choice { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid var(--app-border-strong); border-radius: 8px; cursor: pointer; }
+.backup-choice:has(input:checked) { background: var(--app-primary-soft); border-color: var(--app-primary); }
+.backup-choice input { margin-top: 4px; }
+.backup-choice small { display: block; font-size: 13px; color: var(--app-text-secondary); }
+
+.backup-drive { display: grid; gap: 10px; padding: 14px; border: 1px dashed var(--app-border-strong); border-radius: 8px; }
+.backup-drive ol { margin: 0; padding-inline-start: 20px; }
+.backup-drive code { overflow-wrap: anywhere; }

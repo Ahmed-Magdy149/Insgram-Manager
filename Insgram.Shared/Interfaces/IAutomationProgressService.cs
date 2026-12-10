@@ -3,7 +3,7 @@ using Insgram_Manager.Domain.Enums;
 namespace Insgram_Manager.Interfaces;
 
 /// <summary>
-/// Broadcasts automation job progress and status changes to connected clients via SignalR.
+/// Broadcasts automation job progress and status changes.
 /// </summary>
 public interface IAutomationProgressService
 {

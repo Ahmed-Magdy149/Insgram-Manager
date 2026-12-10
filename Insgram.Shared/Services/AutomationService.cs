@@ -11,7 +11,7 @@ namespace Insgram_Manager.Services;
 
 /// <summary>
 /// Automation service that manages job lifecycle: enqueue, pause, resume, retry, cancel.
-/// Persists all state changes to the database and broadcasts progress via SignalR.
+/// Persists all state changes to the database and broadcasts progress.
 /// Uses an in-memory channel-based queue for the background worker to consume.
 /// </summary>
 public sealed class AutomationService : IAutomationService

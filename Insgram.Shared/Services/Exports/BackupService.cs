@@ -2,9 +2,7 @@ using System.Collections.Concurrent;
 using Insgram_Manager.Data;
 using Insgram_Manager.Domain.Entities;
 using Insgram_Manager.Domain.Enums;
-using Insgram_Manager.Hubs;
 using Insgram_Manager.Interfaces;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace Insgram_Manager.Services.Exports;
@@ -12,7 +10,7 @@ namespace Insgram_Manager.Services.Exports;
 /// <inheritdoc cref="IBackupService"/>
 public sealed class BackupService(
     IDbContextFactory<ApplicationDbContext> contextFactory,
-    IHubContext<NotificationHub> hub,
+    LiveUpdates updates,
     ILogger<BackupService> logger) : IBackupService
 {
     private static readonly BackupStatus[] FinishedStatuses = [BackupStatus.Done, BackupStatus.Cancelled];
@@ -137,7 +135,7 @@ public sealed class BackupService(
     private async Task NotifyAsync(BackupRequest request)
     {
         logger.LogInformation("Backup {Id}: {Status}. {Message}", request.Id, request.Status, request.Message);
-        await hub.Clients.All.SendAsync("BackupChanged", new
+        await updates.SendAsync("BackupChanged", new
         {
             request.Id,
             Status = request.Status.ToString(),

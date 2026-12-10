@@ -12,7 +12,7 @@ namespace Insgram_Manager.BackgroundJobs;
 /// Background worker that consumes the automation job queue channel.
 /// Runs as a hosted service, processing jobs concurrently up to MaxConcurrentWorkers.
 /// Jobs that use the Instagram browser run one at a time, because there is one signed-in session.
-/// The worker handles retries and status changes, and broadcasts progress via SignalR.
+/// The worker handles retries and status changes, and broadcasts progress.
 /// </summary>
 public sealed class BackgroundJobWorker : BackgroundService
 {

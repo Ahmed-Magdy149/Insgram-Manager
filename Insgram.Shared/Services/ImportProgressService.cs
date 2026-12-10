@@ -1,13 +1,11 @@
-using Insgram_Manager.Hubs;
 using Insgram_Manager.Import.Models;
 using Insgram_Manager.Interfaces;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 
 namespace Insgram_Manager.Services;
 
 /// <summary>
-/// Service for broadcasting import progress updates to connected clients via SignalR.
+/// Service for broadcasting import progress updates to open pages.
 /// Used by ImportService to push real-time progress, statistics, and completion events.
 /// </summary>
 public interface IImportProgressService
@@ -22,18 +20,18 @@ public interface IImportProgressService
 }
 
 /// <summary>
-/// SignalR-based implementation of IImportProgressService.
-/// Broadcasts import progress to all connected clients in the "import" group.
+/// Implementation of IImportProgressService.
+/// Broadcasts import progress to all open pages.
 /// </summary>
 public sealed class ImportProgressService : IImportProgressService
 {
-    private readonly IHubContext<NotificationHub> _hubContext;
+    private readonly LiveUpdates _updates;
     private readonly IDataOverviewService _overview;
     private readonly ILogger<ImportProgressService> _logger;
 
-    public ImportProgressService(IHubContext<NotificationHub> hubContext, IDataOverviewService overview, ILogger<ImportProgressService> logger)
+    public ImportProgressService(LiveUpdates updates, IDataOverviewService overview, ILogger<ImportProgressService> logger)
     {
-        _hubContext = hubContext;
+        _updates = updates;
         _overview = overview;
         _logger = logger;
     }
@@ -43,7 +41,7 @@ public sealed class ImportProgressService : IImportProgressService
         _logger.LogDebug("Import progress: {SessionId} — {Progress}% — {Status}",
             sessionId, statistics.ProgressPercentage, status);
 
-        await _hubContext.Clients.All.SendAsync("ImportProgress", new
+        await _updates.SendAsync("ImportProgress", new
         {
             SessionId = sessionId,
             Status = status.ToString(),
@@ -60,7 +58,7 @@ public sealed class ImportProgressService : IImportProgressService
     public async Task NotifyStartedAsync(string sessionId, string fileName)
     {
         _logger.LogInformation("Import started: {SessionId} — {FileName}", sessionId, fileName);
-        await _hubContext.Clients.All.SendAsync("ImportStarted", new { SessionId = sessionId, FileName = fileName });
+        await _updates.SendAsync("ImportStarted", new { SessionId = sessionId, FileName = fileName });
     }
 
     public async Task NotifyCompletedAsync(string sessionId, ImportStatistics statistics)
@@ -68,7 +66,7 @@ public sealed class ImportProgressService : IImportProgressService
         _logger.LogInformation("Import completed: {SessionId} — {Imported}/{Total} records",
             sessionId, statistics.ImportedRecords, statistics.TotalRecords);
         _overview.Invalidate();
-        await _hubContext.Clients.All.SendAsync("ImportCompleted", new
+        await _updates.SendAsync("ImportCompleted", new
         {
             SessionId = sessionId,
             statistics.TotalRecords,
@@ -82,6 +80,6 @@ public sealed class ImportProgressService : IImportProgressService
     public async Task NotifyFailedAsync(string sessionId, string errorMessage)
     {
         _logger.LogError("Import failed: {SessionId} — {Error}", sessionId, errorMessage);
-        await _hubContext.Clients.All.SendAsync("ImportFailed", new { SessionId = sessionId, Error = errorMessage });
+        await _updates.SendAsync("ImportFailed", new { SessionId = sessionId, Error = errorMessage });
     }
 }

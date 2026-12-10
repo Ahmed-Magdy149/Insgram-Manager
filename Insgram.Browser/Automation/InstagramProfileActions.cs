@@ -7,17 +7,6 @@ using Microsoft.Playwright;
 namespace Insgram_Manager.Automation.Instagram;
 
 /// <summary>
-/// Outcome of one action on one profile. <see cref="MustStop"/> means Instagram refused or the session ended,
-/// so the caller must not continue with the next person.
-/// </summary>
-public sealed record ProfileActionResult(JobItemStatus Status, string? Note = null, bool MustStop = false);
-
-/// <summary>
-/// What a profile page says about a person.
-/// </summary>
-public sealed record ProfileDetails(string? FullName, string? Biography, int? Followers, int? Following);
-
-/// <summary>
 /// Performs single actions on Instagram pages in an already signed-in browser.
 /// Every action waits for the page to reach the expected state instead of sleeping,
 /// and reports success only after Instagram shows the new state.

@@ -48,6 +48,12 @@ public class LoginPageBase : BaseComponent
 
     protected override async Task OnInitializedAsync()
     {
+        if (Platform.UsesInstagramApp)
+        {
+            NavigationManager.NavigateTo("instagram-app");
+            return;
+        }
+
         await LoadSessionsAsync();
     }
 

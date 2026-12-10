@@ -1,5 +1,7 @@
+using System.Text.Json;
 using AntDesign;
 using Insgram_Manager.Interfaces;
+using Insgram_Manager.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 
@@ -12,13 +14,17 @@ namespace Insgram_Manager.Components.Shared;
 /// </summary>
 public abstract class BaseComponent : ComponentBase, IDisposable
 {
+    private readonly List<IDisposable> _listeners = [];
     private bool _disposed;
 
     [Inject]
     protected NavigationManager NavigationManager { get; set; } = default!;
 
     [Inject]
-    protected Insgram_Manager.Infrastructure.LocalAddress LocalAddress { get; set; } = default!;
+    protected IAppPlatform Platform { get; set; } = default!;
+
+    [Inject]
+    private LiveUpdates LiveUpdates { get; set; } = default!;
 
     [Inject]
     protected ILogService LogService { get; set; } = default!;
@@ -40,6 +46,9 @@ public abstract class BaseComponent : ComponentBase, IDisposable
 
     [Inject]
     protected ISettingsService SettingsService { get; set; } = default!;
+
+    /// <summary>Runs the handler for every live update with this name, until the page closes.</summary>
+    protected void Listen(string name, Func<JsonElement, Task> handle) => _listeners.Add(LiveUpdates.On(name, handle));
 
     /// <summary>
     /// Shows an error message to the user and logs it.
@@ -66,6 +75,7 @@ public abstract class BaseComponent : ComponentBase, IDisposable
         if (_disposed)
             return;
 
+        _listeners.ForEach(l => l.Dispose());
         Dispose(disposing: true);
         _disposed = true;
         GC.SuppressFinalize(this);

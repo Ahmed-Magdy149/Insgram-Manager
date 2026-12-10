@@ -14,12 +14,14 @@ powershell -NoProfile -Command "$p = @(Get-Process InsgramManager,Insgram_Manage
 :build
 
 echo Building the phone app...
-dotnet publish "Insgram.App\Insgram.App.csproj" -f net11.0-android -c Release -v quiet --nologo || goto failed
+dotnet publish "Insgram.App\Insgram.App.csproj" -f net10.0-android -c Release -v quiet --nologo || goto failed
 if not exist dist mkdir dist
-copy /y "Insgram.App\bin\Release\net11.0-android\publish\com.insgrammanager.app-Signed.apk" "dist\InsgramManager.apk" >nul || goto failed
+copy /y "Insgram.App\bin\Release\net10.0-android\publish\com.insgrammanager.app-Signed.apk" "dist\InsgramManager.apk" >nul || goto failed
 
 echo Building the desktop app...
-dotnet publish "Insgram.App\Insgram.App.csproj" -f net11.0-windows10.0.19041.0 -c Release --self-contained -o "dist\Desktop" -v quiet --nologo || goto failed
+rem Files of an older version must not stay next to the new ones. The data is not here, it is in the user folder.
+if exist "dist\Desktop" rmdir /s /q "dist\Desktop"
+dotnet publish "Insgram.App\Insgram.App.csproj" -f net10.0-windows10.0.19041.0 -c Release --self-contained -o "dist\Desktop" -v quiet --nologo || goto failed
 
 rem Files without changes keep their old date, which looks as if nothing was built.
 powershell -NoProfile -Command "Get-Item dist\InsgramManager.apk, dist\Desktop, dist\Desktop\InsgramManager.exe | ForEach-Object { $_.LastWriteTime = Get-Date }"

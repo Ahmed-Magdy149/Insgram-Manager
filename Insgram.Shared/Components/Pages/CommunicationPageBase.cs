@@ -2,7 +2,6 @@ using Insgram_Manager.Communication.Models;
 using Insgram_Manager.Components.Shared;
 using Insgram_Manager.Interfaces;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.SignalR.Client;
 
 namespace Insgram_Manager.Components.Pages;
 
@@ -10,7 +9,7 @@ namespace Insgram_Manager.Components.Pages;
 /// Code-behind for the Instagram Communication page.
 /// Provides session overview, interaction history, and request testing.
 /// </summary>
-public class CommunicationPageBase : BaseComponent, IAsyncDisposable
+public class CommunicationPageBase : BaseComponent
 {
     [Inject]
     private IInstagramSessionService SessionService { get; set; } = default!;
@@ -29,12 +28,10 @@ public class CommunicationPageBase : BaseComponent, IAsyncDisposable
     protected bool IsLoading { get; set; }
     protected string? RequestResult { get; set; }
 
-    private HubConnection? _hubConnection;
-
     protected override async Task OnInitializedAsync()
     {
         await LoadAsync();
-        await SetupSignalRConnectionAsync();
+        ListenForUpdates();
     }
 
     protected async Task LoadAsync()
@@ -104,14 +101,9 @@ public class CommunicationPageBase : BaseComponent, IAsyncDisposable
         return duration.Value.TotalSeconds < 1 ? "<1s" : $"{duration.Value.TotalSeconds:F1}s";
     }
 
-    private async Task SetupSignalRConnectionAsync()
+    private void ListenForUpdates()
     {
-        _hubConnection = new HubConnectionBuilder()
-            .WithUrl(LocalAddress.Hub)
-            .WithAutomaticReconnect()
-            .Build();
-
-        _hubConnection.On<object>("InstagramCommunicationChanged", async _ =>
+        Listen("InstagramCommunicationChanged", async _ =>
         {
             await InvokeAsync(async () =>
             {
@@ -119,25 +111,5 @@ public class CommunicationPageBase : BaseComponent, IAsyncDisposable
                 StateHasChanged();
             });
         });
-
-        try
-        {
-            await _hubConnection.StartAsync();
-        }
-        catch (Exception ex)
-        {
-            LogService.LogWarning("Failed to connect to SignalR hub for communication: {Message}", ex.Message);
-        }
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_hubConnection is not null)
-        {
-            await _hubConnection.DisposeAsync();
-        }
-
-        Dispose(disposing: true);
-        GC.SuppressFinalize(this);
     }
 }
