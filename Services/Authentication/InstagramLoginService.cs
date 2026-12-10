@@ -48,9 +48,10 @@ public sealed class InstagramLoginService : IInstagramLoginService
 
         _logger.LogInformation("Starting Instagram login for {Username} (remember={RememberSession})", username, rememberSession);
 
+        IPage? page = null;
         try
         {
-            var page = await _browserService.LaunchPersistentContextAsync(profileDirectory, cancellationToken);
+            page = await _browserService.LaunchPersistentContextAsync(profileDirectory, cancellationToken);
             await _browserService.NavigateToLoginPageAsync(page, cancellationToken);
 
             if (await _browserService.IsLoggedInAsync(page, cancellationToken))
@@ -118,7 +119,7 @@ public sealed class InstagramLoginService : IInstagramLoginService
         }
         finally
         {
-            await _browserService.CloseAsync();
+            await _browserService.CloseAsync(page);
         }
     }
 
@@ -133,9 +134,10 @@ public sealed class InstagramLoginService : IInstagramLoginService
             return false;
         }
 
+        IPage? page = null;
         try
         {
-            var page = await _browserService.LaunchPersistentContextAsync(profileDirectory, cancellationToken);
+            page = await _browserService.LaunchPersistentContextAsync(profileDirectory, cancellationToken);
             await page.GotoAsync(_options.BaseUrl, new PageGotoOptions
             {
                 WaitUntil = WaitUntilState.NetworkIdle,
@@ -145,15 +147,21 @@ public sealed class InstagramLoginService : IInstagramLoginService
             var isLoggedIn = await _browserService.IsLoggedInAsync(page, cancellationToken);
 
             await UpdateSessionStatusAsync(accountKey, isLoggedIn, cancellationToken);
-            await _browserService.CloseAsync();
+            await _browserService.CloseAsync(page);
 
             _logger.LogInformation("Session validation for {AccountKey}: {Status}", accountKey, isLoggedIn ? "Valid" : "Invalid");
             return isLoggedIn;
         }
+        catch (BrowserBusyException)
+        {
+            // A running job is using this very session; keep the last known state instead of logging the user out.
+            var session = await GetSessionAsync(accountKey, cancellationToken);
+            return session?.IsLoggedIn ?? false;
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to validate session for {AccountKey}", accountKey);
-            await _browserService.CloseAsync();
+            await _browserService.CloseAsync(page);
             return false;
         }
     }
@@ -166,9 +174,10 @@ public sealed class InstagramLoginService : IInstagramLoginService
         if (profileDirectory is null)
             return null;
 
+        IPage? page = null;
         try
         {
-            var page = await _browserService.LaunchPersistentContextAsync(profileDirectory, cancellationToken);
+            page = await _browserService.LaunchPersistentContextAsync(profileDirectory, cancellationToken);
             await page.GotoAsync(_options.BaseUrl, new PageGotoOptions
             {
                 WaitUntil = WaitUntilState.NetworkIdle,
@@ -176,14 +185,14 @@ public sealed class InstagramLoginService : IInstagramLoginService
             });
 
             var profileInfo = await _browserService.GetProfileInfoAsync(page, cancellationToken);
-            await _browserService.CloseAsync();
+            await _browserService.CloseAsync(page);
 
             return profileInfo;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to get profile info for {AccountKey}", accountKey);
-            await _browserService.CloseAsync();
+            await _browserService.CloseAsync(page);
             return null;
         }
     }

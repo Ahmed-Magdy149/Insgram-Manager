@@ -1,6 +1,7 @@
-using AntDesign;
+using System.Text.Json;
 using Insgram_Manager.Components.Shared;
 using Insgram_Manager.Import.Models;
+using Insgram_Manager.Infrastructure;
 using Insgram_Manager.Interfaces;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
@@ -9,70 +10,124 @@ using Microsoft.AspNetCore.SignalR.Client;
 namespace Insgram_Manager.Components.Pages;
 
 /// <summary>
-/// Code-behind for the Import page.
-/// Handles ZIP upload, import progress tracking via SignalR, and result display.
-/// All business logic is delegated to IImportService.
+/// Code-behind for "Get my data": adds a file, follows every running import (also the automatic ones),
+/// and shows what the newest file brought.
 /// </summary>
-public class ImportPageBase : BaseComponent, IAsyncDisposable
+public class ImportPageBase : DataOverviewComponentBase, IAsyncDisposable
 {
-    private const long MaxUploadSizeBytes = 100L * 1024L * 1024L;
+    private const long MaxUploadSizeBytes = 4L * 1024L * 1024L * 1024L;
+
+    // Copying the file to the app takes the first part of the bar; reading it takes the rest.
+    private const int UploadShare = 60;
 
     [Inject]
-    private Insgram_Manager.Interfaces.IImportService ImportService { get; set; } = default!;
+    private IImportService ImportService { get; set; } = default!;
 
-    protected bool IsImporting { get; set; }
-    protected bool HasResult { get; set; }
-    protected ImportResult LastResult { get; set; } = new();
-    protected string ResultStatus { get; set; } = string.Empty;
-    protected int ProgressPercent { get; set; }
-    protected string ProgressStatusText { get; set; } = string.Empty;
-    protected ProgressStatus ProgressStatus { get; set; } = ProgressStatus.Active;
+    protected bool IsImporting { get; private set; }
+    protected bool AllowLargeRemovals { get; set; }
+    protected string? FileName { get; private set; }
+    protected string? ErrorMessage { get; private set; }
+    protected int ProgressPercent { get; private set; }
+    protected string ProgressText { get; private set; } = string.Empty;
 
     private HubConnection? _hubConnection;
 
     protected override async Task OnInitializedAsync()
     {
-        await SetupSignalRConnectionAsync();
+        await base.OnInitializedAsync();
+        await ConnectAsync();
     }
 
-    private async Task SetupSignalRConnectionAsync()
+    protected async Task HandleFileChange(InputFileChangeEventArgs e)
     {
-        var hubUrl = NavigationManager.ToAbsoluteUri("/hubs/notifications");
+        if (IsImporting)
+            return;
 
+        ErrorMessage = null;
+        var file = e.File;
+        if (!string.Equals(Path.GetExtension(file.Name), ".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            ErrorMessage = "This is not a ZIP file. Add the file exactly as Instagram gave it to you, without opening it first.";
+            return;
+        }
+
+        if (file.Size > MaxUploadSizeBytes)
+        {
+            ErrorMessage = "The file is larger than 4 GB. Put it in your Downloads folder and the app will add it by itself.";
+            return;
+        }
+
+        Show(file.Name, "Copying the file...", 0);
+        try
+        {
+            await using var source = file.OpenReadStream(MaxUploadSizeBytes);
+            await using var stream = new ProgressStream(source, read => _ = InvokeAsync(() => ShowUpload(read, file.Size)));
+
+            var result = await ImportService.ImportAsync(new ImportRequest
+            {
+                FileName = file.Name,
+                FileStream = stream,
+                Format = ImportFormat.Html,
+                AllowLargeRemovals = AllowLargeRemovals
+            });
+
+            // Warnings of a finished import are shown with its summary.
+            if (!result.Success && Overview?.LastImport?.FileName != file.Name)
+                ErrorMessage = string.Join(" ", result.Errors);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"The file could not be added: {ex.Message}";
+            LogService.LogError("Import failed", ex);
+        }
+        finally
+        {
+            IsImporting = false;
+        }
+    }
+
+    private void Show(string? fileName, string text, int percent)
+    {
+        IsImporting = true;
+        FileName = fileName ?? FileName;
+        ProgressText = text;
+        ProgressPercent = percent;
+    }
+
+    private void ShowUpload(long read, long total)
+    {
+        var percent = (int)(read * UploadShare / Math.Max(1, total));
+        if (!IsImporting || percent <= ProgressPercent)
+            return;
+
+        ProgressPercent = percent;
+        StateHasChanged();
+    }
+
+    private async Task ConnectAsync()
+    {
         _hubConnection = new HubConnectionBuilder()
-            .WithUrl(hubUrl)
+            .WithUrl(NavigationManager.ToAbsoluteUri("/hubs/notifications"))
             .WithAutomaticReconnect()
             .Build();
 
-        _hubConnection.On<object>("ImportStarted", async (data) =>
+        On("ImportStarted", data =>
         {
-            ProgressStatusText = "Import started...";
-            ProgressPercent = 0;
-            ProgressStatus = ProgressStatus.Active;
-            await InvokeAsync(StateHasChanged);
+            if (!IsImporting)
+                Show(Read(data, "fileName"), "Copying the file...", 0);
         });
-
-        _hubConnection.On<object>("ImportProgress", async (data) =>
+        On("ImportProgress", data =>
         {
-            ProgressStatusText = "Processing files...";
-            ProgressPercent = Math.Min(90, ProgressPercent + 10);
-            ProgressStatus = ProgressStatus.Active;
-            await InvokeAsync(StateHasChanged);
+            if (Read(data, "status") == nameof(ImportSessionStatus.BuildingLibrary))
+                Show(null, "Reading your media and history...", UploadShare + 5);
+            else
+                Show(null, "Reading your lists...", Math.Clamp(ProgressPercent + 3, UploadShare + 10, 95));
         });
-
-        _hubConnection.On<object>("ImportCompleted", async (data) =>
+        On("ImportCompleted", _ => IsImporting = false);
+        On("ImportFailed", data =>
         {
-            ProgressStatusText = "Import completed!";
-            ProgressPercent = 100;
-            ProgressStatus = ProgressStatus.Success;
-            await InvokeAsync(StateHasChanged);
-        });
-
-        _hubConnection.On<object>("ImportFailed", async (data) =>
-        {
-            ProgressStatusText = "Import failed.";
-            ProgressStatus = ProgressStatus.Exception;
-            await InvokeAsync(StateHasChanged);
+            IsImporting = false;
+            ErrorMessage = $"The file could not be added: {Read(data, "error")}";
         });
 
         try
@@ -81,109 +136,25 @@ public class ImportPageBase : BaseComponent, IAsyncDisposable
         }
         catch (Exception ex)
         {
-            LogService.LogWarning("Failed to connect to SignalR hub: {Message}", ex.Message);
+            LogService.LogWarning("Live import progress is unavailable: {Message}", ex.Message);
         }
     }
 
-    protected async Task HandleFileChange(InputFileChangeEventArgs e)
-    {
-        if (IsImporting)
-            return;
-
-        try
+    private void On(string name, Action<JsonElement> handle) =>
+        _hubConnection!.On<JsonElement>(name, data => InvokeAsync(() =>
         {
-            var file = e.File;
-            var extension = Path.GetExtension(file.Name);
-            if (!string.Equals(extension, ".zip", StringComparison.OrdinalIgnoreCase))
-            {
-                MessageService.Error("Please select a ZIP file.");
-                return;
-            }
-
-            if (file.Size > MaxUploadSizeBytes)
-            {
-                MessageService.Error($"The selected file is too large. Maximum allowed size is {MaxUploadSizeBytes / (1024 * 1024)} MB.");
-                return;
-            }
-
-            await using var stream = file.OpenReadStream(maxAllowedSize: MaxUploadSizeBytes);
-            await ProcessImportAsync(file.Name, stream);
-        }
-        catch (Exception ex)
-        {
-            await HandleErrorAsync($"Failed to open or process the selected file: {ex.Message}", ex);
-        }
-    }
-
-    protected void Reset()
-    {
-        HasResult = false;
-        IsImporting = false;
-        ProgressPercent = 0;
-        ProgressStatusText = string.Empty;
-        LastResult = new();
-        StateHasChanged();
-    }
-
-    private async Task ProcessImportAsync(string fileName, Stream stream)
-    {
-        if (IsImporting)
-            return;
-
-        IsImporting = true;
-        HasResult = false;
-        ProgressPercent = 0;
-        ProgressStatusText = "Uploading...";
-        ProgressStatus = ProgressStatus.Active;
-        StateHasChanged();
-
-        try
-        {
-            var request = new ImportRequest
-            {
-                FileName = fileName,
-                FileStream = stream,
-                Format = ImportFormat.Html
-            };
-
-            LastResult = await ImportService.ImportAsync(request);
-            ResultStatus = LastResult.Success ? "Success" : "Completed with errors";
-            HasResult = true;
-
-            if (LastResult.Success)
-            {
-                MessageService.Success($"Imported {LastResult.ImportedRecords} records successfully.");
-            }
-            else if (LastResult.Errors.Count > 0)
-            {
-                MessageService.Warning($"Import completed with {LastResult.Errors.Count} error(s).");
-            }
-        }
-        catch (Exception ex)
-        {
-            LogService.LogError("Import failed", ex);
-            MessageService.Error($"Import failed: {ex.Message}");
-            HasResult = true;
-            LastResult = new ImportResult
-            {
-                Success = false,
-                Errors = [$"Import failed: {ex.Message}"],
-                Message = ex.Message
-            };
-            ResultStatus = "Failed";
-        }
-        finally
-        {
-            IsImporting = false;
+            handle(data);
             StateHasChanged();
-        }
-    }
+        }));
+
+    private static string? Read(JsonElement data, string property) =>
+        data.TryGetProperty(property, out var value) ? value.ToString() : null;
 
     public async ValueTask DisposeAsync()
     {
         if (_hubConnection is not null)
-        {
             await _hubConnection.DisposeAsync();
-        }
+
+        Dispose();
     }
 }

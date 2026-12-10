@@ -69,6 +69,23 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
+// --- Google Drive sign-in returns here ---
+app.MapGet("/google-drive/callback", async (string? state, string? code, Insgram_Manager.Interfaces.IGoogleDriveService drive, CancellationToken cancellationToken) =>
+    Results.LocalRedirect(await drive.CompleteConsentAsync(state, code, cancellationToken) ? "/import?drive=connected" : "/import?drive=failed"));
+
+// --- Photos and videos from the imported export ---
+app.MapGet("/export-media/{**path}", (string path, HttpContext http, Insgram_Manager.Interfaces.IExportLibrary library) =>
+{
+    if (library.FindMedia(path) is not { } file)
+        return Results.NotFound();
+
+    // Private photos: no other website may embed them, and no shared cache may keep them.
+    http.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+    http.Response.Headers.XContentTypeOptions = "nosniff";
+    http.Response.Headers.CacheControl = "private, max-age=86400";
+    return Results.File(file, Insgram_Manager.Import.Parsers.ExportCatalog.GetMediaType(file), enableRangeProcessing: true);
+});
+
 // --- SignalR Hub Endpoint ---
 app.MapHub<NotificationHub>("/hubs/notifications");
 

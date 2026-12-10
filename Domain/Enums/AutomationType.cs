@@ -12,5 +12,7 @@ public enum AutomationType
     Like = 3,
     Comment = 4,
     PostSchedule = 5,
-    CancelPendingRequests = 6
+    CancelPendingRequests = 6,
+    ScanProfiles = 7,
+    RemoveFollower = 8
 }

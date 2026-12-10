@@ -59,6 +59,31 @@ public sealed class ZipExtractionService : IZipExtractionService
         return await ExtractAsync(archivePath, tempPath);
     }
 
+    public async Task<(string DirectoryPath, DateTime ExportedAt)> ExtractMatchingToTempAsync(string archivePath, Func<string, bool> filter)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "InsgramManager_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+
+        var exportedAt = await Task.Run(() =>
+        {
+            using var archive = ZipFile.OpenRead(archivePath);
+            var newest = DateTime.MinValue;
+
+            foreach (var entry in archive.Entries.Where(e => e.Name.Length > 0 && filter(e.FullName)))
+            {
+                // entry.Name has no directory part, so an entry cannot escape the target folder.
+                entry.ExtractToFile(Path.Combine(directory, Path.GetFileName(entry.Name)), overwrite: true);
+
+                if (entry.LastWriteTime.DateTime > newest)
+                    newest = entry.LastWriteTime.DateTime;
+            }
+
+            return newest == DateTime.MinValue ? DateTime.UtcNow : newest;
+        });
+
+        return (directory, DateTime.SpecifyKind(exportedAt, DateTimeKind.Utc));
+    }
+
     public Task<IReadOnlyList<string>> ListEntriesAsync(string archivePath)
     {
         if (!File.Exists(archivePath))

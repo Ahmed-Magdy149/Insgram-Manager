@@ -10,6 +10,9 @@ public sealed record DeleteItemResult
     public string Username { get; init; } = string.Empty;
     public DeleteItemStatus Status { get; init; } = DeleteItemStatus.Failed;
     public string? Error { get; init; }
+
+    /// <summary>Instagram refused or the session ended, so the batch must not continue.</summary>
+    public bool MustStop { get; init; }
     public DateTime CompletedAt { get; init; } = DateTime.UtcNow;
 }
 

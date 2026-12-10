@@ -6,10 +6,10 @@
 
 <div class="login-page">
     <div class="login-page-header">
-        <h1>Instagram Login</h1>
+        <h1>Instagram login</h1>
         <p class="login-page-subtitle">
-            Log in to Instagram using a real Chromium browser powered by Playwright.
-            2FA, challenges, and checkpoints are handled in the browser window.
+            Needed only to get the file from Instagram, or to unfollow and remove people.
+            If you already have the file, <a href="import">add it without logging in</a>.
         </p>
     </div>
 
@@ -93,10 +93,10 @@
 
         <div class="login-page-form">
             <div class="login-page-field">
-                <label for="login-username">Username</label>
+                <label for="login-username">Username, phone number or email</label>
                 <Input id="login-username"
                        @bind-Value="Username"
-                       Placeholder="Enter Instagram username"
+                       Placeholder="Username, phone number or email"
                        AllowClear="true" />
             </div>
 

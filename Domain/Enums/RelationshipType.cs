@@ -10,5 +10,11 @@ public enum RelationshipType
     PendingRequests = 2,
     Blocked = 3,
     RecentFollowRequests = 4,
-    RemovedSuggestions = 5
+    RemovedSuggestions = 5,
+
+    /// <summary>People the user stopped following recently.</summary>
+    RecentlyUnfollowed = 6,
+
+    CloseFriends = 7,
+    Favorites = 8
 }

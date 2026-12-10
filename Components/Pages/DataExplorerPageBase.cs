@@ -536,6 +536,9 @@ public class DataExplorerPageBase : AuthGuardComponentBase
             RelationshipType.Blocked => "red",
             RelationshipType.RecentFollowRequests => "purple",
             RelationshipType.RemovedSuggestions => "default",
+            RelationshipType.RecentlyUnfollowed => "volcano",
+            RelationshipType.CloseFriends => "cyan",
+            RelationshipType.Favorites => "gold",
             _ => "default"
         };
     }

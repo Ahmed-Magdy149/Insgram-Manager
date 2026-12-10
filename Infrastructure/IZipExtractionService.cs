@@ -24,6 +24,12 @@ public interface IZipExtractionService
     Task<string> ExtractToTempAsync(string archivePath);
 
     /// <summary>
+    /// Extracts only the entries accepted by the filter, and reports when the export was generated.
+    /// Caller is responsible for cleaning up the temporary directory.
+    /// </summary>
+    Task<(string DirectoryPath, DateTime ExportedAt)> ExtractMatchingToTempAsync(string archivePath, Func<string, bool> filter);
+
+    /// <summary>
     /// Lists the entry names contained within a ZIP archive without extracting.
     /// </summary>
     Task<IReadOnlyList<string>> ListEntriesAsync(string archivePath);

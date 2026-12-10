@@ -1,5 +1,6 @@
 using Insgram_Manager.Hubs;
 using Insgram_Manager.Import.Models;
+using Insgram_Manager.Interfaces;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 
@@ -27,11 +28,13 @@ public interface IImportProgressService
 public sealed class ImportProgressService : IImportProgressService
 {
     private readonly IHubContext<NotificationHub> _hubContext;
+    private readonly IDataOverviewService _overview;
     private readonly ILogger<ImportProgressService> _logger;
 
-    public ImportProgressService(IHubContext<NotificationHub> hubContext, ILogger<ImportProgressService> logger)
+    public ImportProgressService(IHubContext<NotificationHub> hubContext, IDataOverviewService overview, ILogger<ImportProgressService> logger)
     {
         _hubContext = hubContext;
+        _overview = overview;
         _logger = logger;
     }
 
@@ -64,6 +67,7 @@ public sealed class ImportProgressService : IImportProgressService
     {
         _logger.LogInformation("Import completed: {SessionId} — {Imported}/{Total} records",
             sessionId, statistics.ImportedRecords, statistics.TotalRecords);
+        _overview.Invalidate();
         await _hubContext.Clients.All.SendAsync("ImportCompleted", new
         {
             SessionId = sessionId,

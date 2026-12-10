@@ -1,3 +1,4 @@
+using Insgram_Manager.Domain.Entities;
 using Insgram_Manager.Domain.Enums;
 
 namespace Insgram_Manager.Interfaces;
@@ -13,6 +14,21 @@ public interface IAutomationService
     /// Returns the generated job ID.
     /// </summary>
     Task<string> EnqueueJobAsync(AutomationType type, Dictionary<string, object>? parameters = null);
+
+    /// <summary>
+    /// Enqueues a job that processes the given people one by one. Returns the job ID.
+    /// </summary>
+    Task<string> EnqueuePeopleJobAsync(AutomationType type, IReadOnlyCollection<string> usernames);
+
+    /// <summary>
+    /// Returns the most recent jobs that target people, with their progress.
+    /// </summary>
+    Task<IReadOnlyList<PeopleJobDto>> GetPeopleJobsAsync(int take = 20);
+
+    /// <summary>
+    /// Returns every person in a job with the outcome.
+    /// </summary>
+    Task<IReadOnlyList<AutomationJobItem>> GetJobItemsAsync(string jobId);
 
     /// <summary>
     /// Pauses a running or pending job.
@@ -86,4 +102,16 @@ public sealed record AutomationStatsDto
     public int FailedCount { get; init; }
     public int CancelledCount { get; init; }
     public int PausedCount { get; init; }
+}
+
+/// <summary>
+/// A job that targets people, with counts per outcome.
+/// </summary>
+public sealed record PeopleJobDto(AutomationJobDto Job, IReadOnlyDictionary<JobItemStatus, int> Counts)
+{
+    public int Total => Counts.Values.Sum();
+    public int Processed => Total - Count(JobItemStatus.Pending);
+    public double Percentage => Total == 0 ? 0 : Math.Round((double)Processed / Total * 100, 1);
+    public bool IsActive => Job.Status is JobStatus.Pending or JobStatus.Running or JobStatus.Retrying or JobStatus.Paused;
+    public int Count(JobItemStatus status) => Counts.GetValueOrDefault(status);
 }

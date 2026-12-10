@@ -1,46 +1,20 @@
-.app-nav {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 8px 12px;
-}
+.app-nav { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px 24px; }
 
-.app-nav-item {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 16px;
-    border-radius: 8px;
-    color: var(--app-sidebar-text);
-    text-decoration: none;
-    transition: background 0.2s, color 0.2s;
-    cursor: pointer;
-    font-size: 14px;
-    user-select: none;
-}
+/* NavLink renders its own <a>, so these rules have to reach inside it. */
+.app-nav ::deep .app-nav-item { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 8px; color: var(--app-sidebar-text); text-decoration: none; transition: background 0.2s, color 0.2s; cursor: pointer; font-size: 14px; user-select: none; }
+.app-nav ::deep .app-nav-item .anticon { font-size: 16px; flex-shrink: 0; }
+.app-nav ::deep .app-nav-item:hover:not(.app-nav-item--disabled) { background: var(--app-sidebar-item-hover-bg); color: var(--app-sidebar-text-active); }
+.app-nav ::deep .app-nav-item.active { background: var(--app-sidebar-item-active-bg); color: var(--app-sidebar-text-active); }
+.app-nav ::deep .app-nav-item:focus-visible { outline: 2px solid #69b1ff; outline-offset: -2px; }
+.app-nav ::deep .app-nav-item--disabled { opacity: 0.6; cursor: default; }
 
-.app-nav-item .anticon {
-    font-size: 16px;
-    flex-shrink: 0;
-}
+.app-nav ::deep .app-nav-subitem { gap: 8px; padding: 6px 12px 6px 40px; font-size: 13px; }
+.app-nav ::deep .app-nav-count { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; opacity: 0.8; }
 
-.app-nav-item:hover:not(.app-nav-item--disabled) {
-    background: var(--app-sidebar-item-hover-bg);
-    color: var(--app-sidebar-text-active);
-}
+.app-nav-heading { padding: 16px 12px 4px; font-size: 12px; color: var(--app-sidebar-text); opacity: 0.75; }
 
-.app-nav-item.active {
-    background: var(--app-sidebar-item-active-bg);
-    color: var(--app-sidebar-text-active);
-}
-
-.app-nav-item--disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-}
-
-.app-nav-tag {
-    margin-left: auto;
-    font-size: 11px;
-    line-height: 1.4;
-}
+.app-nav-group > summary { list-style: none; }
+.app-nav-group > summary::-webkit-details-marker { display: none; }
+.app-nav-group ::deep .app-nav-arrow { margin-left: auto; transition: transform 0.2s; }
+.app-nav-group ::deep .app-nav-item .app-nav-arrow.anticon { font-size: 11px; }
+.app-nav-group[open] ::deep .app-nav-arrow { transform: rotate(90deg); }

@@ -11,6 +11,21 @@ public sealed class ImportRequest
     public Stream? FileStream { get; set; }
 
     public ImportFormat Format { get; set; } = ImportFormat.Json;
+
+    /// <summary>
+    /// Accept an export whose lists are much shorter than the stored ones instead of treating it as incomplete.
+    /// </summary>
+    public bool AllowLargeRemovals { get; set; }
+
+    /// <summary>
+    /// The export covers only some dates, so a missing person means nothing. Only adds and updates people.
+    /// </summary>
+    public bool IsPartial { get; set; }
+
+    /// <summary>
+    /// Full paths of the other ZIP files when Instagram split the export. They hold media and history, not lists.
+    /// </summary>
+    public IReadOnlyList<string> OtherParts { get; set; } = [];
 }
 
 /// <summary>

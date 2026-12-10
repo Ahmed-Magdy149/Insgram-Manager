@@ -97,10 +97,10 @@
                    Loading="@IsLoading"
                    RowKey="x => x.Username"
                    Class="pending-requests-table">
-                <Selection ColumnType="@SelectionType.Checkbox"
-                           SelectedKeys="SelectedUsernames.ToList()"
-                           OnSelect="x => ToggleSelection(x.Username)"
-                           OnSelectAll="ToggleSelectAll" />
+                <ActionColumn Title="" Width="48px">
+                    <input type="checkbox" aria-label="@($"Select {context.Username}")" checked="@SelectedUsernames.Contains(context.Username)"
+                           @onchange="() => ToggleSelection(context.Username)" />
+                </ActionColumn>
                 <PropertyColumn Property="x => x.Username" Title="Username" Sortable />
                 <PropertyColumn Property="x => x.FullName" Title="Full Name" Sortable />
                 <PropertyColumn Property="x => x.ProfileUrl" Title="Profile">

@@ -1,95 +1,25 @@
-.import-page {
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-}
+.import-page { display: flex; flex-direction: column; gap: 16px; }
+.import-title { margin: 0; font-size: 24px; font-weight: 700; color: var(--app-text); }
+.import-subtitle { margin: 0; color: var(--app-text-secondary); font-size: 14px; }
 
-.import-title {
-    margin: 0;
-    font-size: 24px;
-    font-weight: 700;
-    color: var(--app-text);
-}
+.import-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 16px; align-items: stretch; }
+.import-card { display: flex; flex-direction: column; gap: 12px; padding: 20px; background: var(--app-card-bg); border: 1px solid var(--app-border); border-radius: 12px; }
+.import-card-title { margin: 0; font-size: 18px; font-weight: 600; color: var(--app-text); }
 
-.import-subtitle {
-    margin: 0;
-    color: var(--app-text-secondary);
-    font-size: 14px;
-}
+.import-dropzone { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 16px; border: 2px dashed #1677ff; border-radius: 8px; cursor: pointer; }
+.import-dropzone:hover, .import-dropzone:focus-within { background: rgba(22, 119, 255, 0.06); }
+.import-dropzone--busy { opacity: 0.5; pointer-events: none; }
+.import-dropzone ::deep .import-dropzone-icon { font-size: 36px; color: #1677ff; }
+/* Covers the whole box, so a click and a dropped file both reach the real file input. */
+.import-dropzone ::deep .import-file-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.import-option { display: flex; gap: 8px; margin-top: 8px; }
 
-.import-upload-card {
-    padding: 24px;
-}
+.import-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.import-spacer { flex: 1; }
+.import-table-wrap { overflow-x: auto; }
+.import-table { width: 100%; border-collapse: collapse; }
+.import-table th, .import-table td { padding: 8px 12px; text-align: start; border-bottom: 1px solid var(--app-border); font-variant-numeric: tabular-nums; }
+.import-table th { font-weight: 600; white-space: nowrap; }
 
-.import-file-input {
-    margin-bottom: 16px;
-}
-
-.import-file-input::file-selector-button {
-    padding: 8px 16px;
-    border: none;
-    border-radius: 6px;
-    background: var(--ant-primary-color, #1890ff);
-    color: white;
-    font-size: 14px;
-    cursor: pointer;
-    margin-right: 12px;
-}
-
-.import-file-input::file-selector-button:hover {
-    opacity: 0.85;
-}
-
-.import-progress {
-    margin-top: 24px;
-}
-
-.import-progress-status {
-    margin-top: 8px;
-    color: var(--app-text-secondary);
-    font-size: 13px;
-    text-align: center;
-}
-
-.import-summary-card {
-    padding: 24px;
-}
-
-.import-errors-alert {
-    margin-top: 16px;
-}
-
-.import-dropzone {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    padding: 48px 24px;
-    margin-top: 16px;
-    border: 2px dashed var(--app-border);
-    border-radius: 8px;
-    background: var(--app-bg-secondary);
-    transition: border-color 0.2s, background 0.2s;
-    cursor: pointer;
-}
-
-.import-dropzone:hover {
-    border-color: var(--ant-primary-color, #1890ff);
-}
-
-.import-dropzone-icon {
-    font-size: 48px;
-    color: var(--app-text-secondary);
-}
-
-.import-dropzone-text {
-    margin: 0;
-    font-size: 14px;
-    color: var(--app-text);
-}
-
-.import-dropzone-hint {
-    margin: 0;
-    font-size: 12px;
-    color: var(--app-text-secondary);
-}
+.import-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.import-group { display: flex; flex-direction: column; }

@@ -18,7 +18,7 @@ public sealed class InstagramBrowserService : IInstagramBrowserService, IAsyncDi
     private readonly ILogger<InstagramBrowserService> _logger;
     private IPlaywright? _playwright;
     private IBrowserContext? _browserContext;
-    private IBrowser? _browser;
+    private readonly SemaphoreSlim _gate = new(1, 1);
     private bool _disposed;
 
     public InstagramBrowserService(IOptions<BrowserAuthOptions> options, ILogger<InstagramBrowserService> logger)
@@ -34,6 +34,22 @@ public sealed class InstagramBrowserService : IInstagramBrowserService, IAsyncDi
         if (!Directory.Exists(profileDirectory))
             Directory.CreateDirectory(profileDirectory);
 
+        if (!await _gate.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken))
+            throw new BrowserBusyException();
+
+        try
+        {
+            return await LaunchCoreAsync(profileDirectory);
+        }
+        catch
+        {
+            await CloseCoreAsync();
+            throw;
+        }
+    }
+
+    private async Task<IPage> LaunchCoreAsync(string profileDirectory)
+    {
         _playwright = await Playwright.CreateAsync();
 
         _browserContext = await _playwright.Chromium.LaunchPersistentContextAsync(profileDirectory, new BrowserTypeLaunchPersistentContextOptions
@@ -372,22 +388,32 @@ public sealed class InstagramBrowserService : IInstagramBrowserService, IAsyncDi
         };
     }
 
-    public async Task CloseAsync()
+    public async Task CloseAsync(IPage? page)
     {
-        if (_browserContext is not null)
+        if (page is null || _browserContext is null || !ReferenceEquals(page.Context, _browserContext))
+            return;
+
+        await CloseCoreAsync();
+    }
+
+    private async Task CloseCoreAsync()
+    {
+        try
         {
-            await _browserContext.CloseAsync();
+            if (_browserContext is not null)
+                await _browserContext.CloseAsync();
+        }
+        catch (PlaywrightException ex)
+        {
+            _logger.LogDebug(ex, "Browser was already closed");
+        }
+        finally
+        {
             _browserContext = null;
+            _playwright?.Dispose();
+            _playwright = null;
+            _gate.Release();
         }
-
-        if (_browser is not null)
-        {
-            await _browser.CloseAsync();
-            _browser = null;
-        }
-
-        _playwright?.Dispose();
-        _playwright = null;
 
         _logger.LogInformation("Closed Instagram browser context");
     }
@@ -548,6 +574,7 @@ public sealed class InstagramBrowserService : IInstagramBrowserService, IAsyncDi
             return;
 
         _disposed = true;
-        await CloseAsync();
+        if (_browserContext is not null)
+            await CloseCoreAsync();
     }
 }

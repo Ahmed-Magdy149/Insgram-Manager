@@ -8,128 +8,55 @@
     <div class="dashboard-header">
         <div>
             <h1 class="dashboard-title">Dashboard</h1>
-            <p class="dashboard-subtitle">Overview of your Instagram management activities.</p>
+            @if (LastImport is not null)
+            {
+                <p class="dashboard-subtitle">
+                    From @LastImport.FileName, added on @LastImport.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+                </p>
+            }
         </div>
-        <div class="dashboard-header-actions">
-            @if (IsLive)
+        @if (Overview is { HasData: true })
+        {
+            <a class="ant-btn" href="import">Add a newer file</a>
+        }
+    </div>
+
+    @if (Overview is { HasData: false })
+    {
+        <Card>
+            <div class="dashboard-empty">
+                <Icon Type="inbox" Class="dashboard-empty-icon" />
+                <strong>Your dashboard is empty because the app does not have your Instagram file yet.</strong>
+                <div class="dashboard-actions">
+                    <a class="ant-btn ant-btn-primary" href="import">I have the file, add it</a>
+                    <a class="ant-btn" href="import?backup=open">Get it from Instagram</a>
+                </div>
+            </div>
+        </Card>
+    }
+    else if (Overview is not null)
+    {
+        <div class="dashboard-stats">
+            @foreach (var (segment, icon, color) in Cards)
             {
-                <Tag Color="@("blue")" Class="dashboard-live-tag">
-                    <Icon Type="sync" /> Live
-                </Tag>
+                var list = PeopleLists.Get(segment);
+                <StatCard Icon="@icon" Label="@list.Label" Value="@Count(segment).ToString("N0")" Color="@color" Href="@list.Href" @key="segment" />
             }
-            <Button Type="@ButtonType.Default" Icon="reload" Loading="@IsRefreshing" OnClick="RefreshAsync">Refresh</Button>
         </div>
-    </div>
 
-    <div class="dashboard-stats">
-        <StatCard Icon="user-add" Label="Followers" Value="@Stats.FollowersCount.ToString("N0")" Color="blue" />
-        <StatCard Icon="usergroup-add" Label="Following" Value="@Stats.FollowingCount.ToString("N0")" Color="green" />
-        <StatCard Icon="clock-circle" Label="Pending Requests" Value="@Stats.PendingRequestsCount.ToString("N0")" Color="orange" />
-        <StatCard Icon="stop" Label="Blocked" Value="@Stats.BlockedCount.ToString("N0")" Color="purple" />
-    </div>
+        <DataGroups Groups="Overview.Groups" />
 
-    <div class="dashboard-stats dashboard-stats--secondary">
-        <StatCard Icon="user" Label="Imported Accounts" Value="@Stats.ImportedAccountCount.ToString("N0")" Color="blue" />
-        <StatCard Icon="check-circle" Label="Verified Accounts" Value="@Stats.VerifiedAccountCount.ToString("N0")" Color="green" />
-        <StatCard Icon="lock" Label="Private Accounts" Value="@Stats.PrivateAccountCount.ToString("N0")" Color="orange" />
-        <StatCard Icon="bar-chart" Label="Total Relationships" Value="@Stats.TotalRelationships.ToString("N0")" Color="purple" />
-    </div>
-
-    <div class="dashboard-grid">
-        <Card Class="dashboard-card">
-            <Title Level="4">Relationship Breakdown</Title>
-            <BreakdownChart Items="@Breakdown" />
+        <Card Title="Files you added">
+            <Table TItem="ImportHistoryItem" DataSource="@ImportHistory" RowKey="x => x.SessionId" HidePagination>
+                <PropertyColumn Property="x => x.FileName" Title="File" />
+                <PropertyColumn Property="x => x.Status" Title="Result">
+                    <Tag Color="@GetStatusColor(context.Status)">@GetStatusLabel(context.Status)</Tag>
+                </PropertyColumn>
+                <PropertyColumn Property="x => x.RelationshipCount" Title="People in the lists" Format="N0" />
+                <PropertyColumn Property="x => x.StartedAt" Title="Added on">
+                    @context.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+                </PropertyColumn>
+            </Table>
         </Card>
-
-        <Card Class="dashboard-card">
-            <Title Level="4">Last Import</Title>
-            @if (LastImport is null)
-            {
-                <div class="dashboard-empty">
-                    <Icon Type="inbox" Class="dashboard-empty-icon" />
-                    <p class="dashboard-empty-text">No imports yet. Upload your Instagram data export to get started.</p>
-                    <Button Type="@ButtonType.Primary" Icon="download" OnClick="NavigateToImport">Import Data</Button>
-                </div>
-            }
-            else
-            {
-                <Descriptions Column="1" Bordered Size="@DescriptionsSize.Small">
-                    <DescriptionsItem Title="File">@LastImport.FileName</DescriptionsItem>
-                    <DescriptionsItem Title="Status">
-                        <Tag Color="@GetStatusColor(LastImport.Status)">@LastImport.Status</Tag>
-                    </DescriptionsItem>
-                    <DescriptionsItem Title="Accounts">@LastImport.AccountCount.ToString("N0")</DescriptionsItem>
-                    <DescriptionsItem Title="Relationships">@LastImport.RelationshipCount.ToString("N0")</DescriptionsItem>
-                    <DescriptionsItem Title="Duration">@FormatDuration(LastImport.Duration)</DescriptionsItem>
-                    <DescriptionsItem Title="Date">@LastImport.StartedAt.ToString("yyyy-MM-dd HH:mm")</DescriptionsItem>
-                </Descriptions>
-            }
-        </Card>
-    </div>
-
-    <div class="dashboard-section">
-        <Card Title="Import History">
-            @if (ImportHistory.Count == 0)
-            {
-                <div class="dashboard-empty">
-                    <Icon Type="history" Class="dashboard-empty-icon" />
-                    <p class="dashboard-empty-text">No import history available yet.</p>
-                </div>
-            }
-            else
-            {
-                <Table TItem="ImportHistoryItem"
-                       DataSource="@ImportHistory"
-                       >
-                    <PropertyColumn Property="x => x.FileName" Title="File" />
-                    <PropertyColumn Property="x => x.Status" Title="Status">
-                        <Tag Color="@GetStatusColor(context.Status)">@context.Status</Tag>
-                    </PropertyColumn>
-                    <PropertyColumn Property="x => x.AccountCount" Title="Accounts" />
-                    <PropertyColumn Property="x => x.RelationshipCount" Title="Relationships" />
-                    <PropertyColumn Property="x => x.StartedAt" Title="Date" Format="yyyy-MM-dd HH:mm" />
-                    <PropertyColumn Property="x => x.Duration" Title="Duration">
-                        @FormatDuration(context.Duration)
-                    </PropertyColumn>
-                </Table>
-            }
-        </Card>
-    </div>
-
-    <div class="dashboard-section">
-        <Card Title="Recent Accounts">
-            @if (RecentAccounts.Count == 0)
-            {
-                <div class="dashboard-empty">
-                    <Icon Type="inbox" Class="dashboard-empty-icon" />
-                    <p class="dashboard-empty-text">No accounts imported yet. Use the Import page to upload your Instagram data export.</p>
-                </div>
-            }
-            else
-            {
-                <Table TItem="Insgram_Manager.Domain.Entities.InstagramAccount"
-                       DataSource="@RecentAccounts"
-                       >
-                    <PropertyColumn Property="c => c.Username" Title="Username" />
-                    <PropertyColumn Property="c => c.FullName" Title="Full Name" />
-                    <PropertyColumn Property="c => c.FollowerCount" Title="Followers" />
-                    <PropertyColumn Property="c => c.IsVerified" Title="Verified">
-                        <Tag Color="@(context.IsVerified ? "green" : "default")">@(context.IsVerified ? "Yes" : "No")</Tag>
-                    </PropertyColumn>
-                    <PropertyColumn Property="c => c.CreatedAt" Title="Imported" Format="yyyy-MM-dd HH:mm" />
-                </Table>
-            }
-        </Card>
-    </div>
-
-    <div class="dashboard-actions">
-        <Space>
-            <SpaceItem>
-                <Button Type="@ButtonType.Primary" Icon="download" OnClick="NavigateToImport">Import Data</Button>
-            </SpaceItem>
-            <SpaceItem>
-                <Button Type="@ButtonType.Default" Icon="table" OnClick="NavigateToDataExplorer">Data Explorer</Button>
-            </SpaceItem>
-        </Space>
-    </div>
+    }
 </div>

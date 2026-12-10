@@ -25,4 +25,10 @@ public class InstagramRelationship : BaseEntity
     public bool IsCancelled { get; set; }
 
     public DateTime? CancelledAt { get; set; }
+
+    /// <summary>
+    /// When this relationship stopped existing (missing from a newer export, or removed by a job).
+    /// Removed rows are hidden from every query by a global filter in the DbContext.
+    /// </summary>
+    public DateTime? RemovedAt { get; set; }
 }

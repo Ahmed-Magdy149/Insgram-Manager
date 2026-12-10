@@ -61,3 +61,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
 }
+
+.stat-card[href]:hover, .stat-card[href]:focus-visible {
+    border-color: #1677ff;
+}

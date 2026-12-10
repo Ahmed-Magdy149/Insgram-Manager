@@ -1,0 +1,169 @@
+@inherits BackupPanelBase
+
+<section class="backup-card">
+    <h2 class="backup-title"><Icon Type="instagram" /> I don't have the file yet</h2>
+    <p class="backup-note">The app gets it from Instagram for you.</p>
+
+    <ol class="backup-steps">
+        <li>
+            @if (Accounts.Count > 0)
+            {
+                <span>Logged in as <strong>@Accounts[0].AccountKey</strong></span>
+            }
+            else
+            {
+                <span>Log in once with your username or phone number and password</span>
+            }
+        </li>
+        <li>Choose the dates and what to get, then press Start backup</li>
+        <li>Instagram prepares the file. The app waits, downloads it and adds it by itself</li>
+    </ol>
+
+    <Button Type="@ButtonType.Primary" Size="@ButtonSize.Large" Block OnClick="BeginAsync">
+        @(Accounts.Count > 0 ? "Get it from Instagram" : "Log in and get it from Instagram")
+    </Button>
+
+    @foreach (var request in Requests)
+    {
+        <div class="backup-row backup-item" @key="request.Id">
+            <Tag Color="@GetStatusColor(request.Status)">@GetStatusLabel(request.Status)</Tag>
+            <div class="backup-details">
+                <span>
+                    @request.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm") &middot;
+                    @(request.Destination == BackupDestination.Device ? "This computer" : "Google Drive") &middot;
+                    @GetRangeLabel(request.DateRange) &middot;
+                    @(request.FollowersOnly ? "Followers and following" : "Everything")
+                </span>
+                <span class="backup-note">@request.Message</span>
+            </div>
+            <span class="backup-spacer"></span>
+            @if (request.Status == BackupStatus.Waiting)
+            {
+                <Button OnClick="() => ContinueAsync(request)">Check now</Button>
+            }
+            @if (request.Status == BackupStatus.NeedsAttention)
+            {
+                <Button Type="@ButtonType.Primary" OnClick="() => ContinueAsync(request)">
+                    @(request.RequestedAt is null ? "Try again" : "Check now")
+                </Button>
+                @if (request.RequestedAt is null)
+                {
+                    <Button OnClick="() => MarkRequestedAsync(request)">I requested it myself</Button>
+                }
+            }
+            @if (request.Status is not (BackupStatus.Done or BackupStatus.Cancelled))
+            {
+                <Button Danger OnClick="() => CancelAsync(request)">Cancel</Button>
+            }
+            @if (request.Status == BackupStatus.Done)
+            {
+                <a href="">Open the dashboard</a>
+            }
+        </div>
+    }
+</section>
+
+<Modal Title="@("Get your data from Instagram")" Visible="@ShowDialog" OnCancel="Close" Footer="null">
+    <div class="backup-form">
+        <label>
+            <span>Account</span>
+            @if (Accounts.Count == 0)
+            {
+                <span>No account is logged in. <a href="login">Log in to Instagram</a> first.</span>
+            }
+            else
+            {
+                <select class="backup-input" @bind="Options.AccountKey">
+                    @foreach (var account in Accounts)
+                    {
+                        <option value="@account.AccountKey">@account.AccountKey</option>
+                    }
+                </select>
+            }
+        </label>
+
+        <fieldset>
+            <legend>Export to</legend>
+            <label class="backup-choice">
+                <input type="radio" name="backup-destination" checked="@(Options.Destination == BackupDestination.Device)"
+                       @onchange="() => Options.Destination = BackupDestination.Device" />
+                <span>This computer<small>The app downloads the file to your Downloads folder.</small></span>
+            </label>
+            <label class="backup-choice">
+                <input type="radio" name="backup-destination" checked="@(Options.Destination == BackupDestination.GoogleDrive)"
+                       @onchange="() => Options.Destination = BackupDestination.GoogleDrive" />
+                <span>Google Drive<small>Instagram saves to your Drive, and the app reads the file from there.</small></span>
+            </label>
+        </fieldset>
+
+        @if (Options.Destination == BackupDestination.GoogleDrive)
+        {
+            <div class="backup-drive">
+                @if (IsDriveConnected)
+                {
+                    <div class="backup-row">
+                        <Tag Color="@("green")">Google Drive connected</Tag>
+                        <span class="backup-spacer"></span>
+                        <Button OnClick="DisconnectDriveAsync">Disconnect</Button>
+                    </div>
+                }
+                else if (IsDriveConfigured && !ShowDriveSetup)
+                {
+                    <div class="backup-row">
+                        <span>Allow the app to read your Drive. It cannot change or delete anything there.</span>
+                        <Button Type="@ButtonType.Primary" OnClick="ConnectDriveAsync">Connect Google Drive</Button>
+                        <Button OnClick="() => ShowDriveSetup = true">Change keys</Button>
+                    </div>
+                }
+                else
+                {
+                    <strong>One-time setup</strong>
+                    <ol>
+                        <li>
+                            In <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">Google Cloud</a>,
+                            create a project and enable the Google Drive API.
+                        </li>
+                        <li>Set up the consent screen as External, and add your Google email as a test user.</li>
+                        <li>Create an OAuth client ID of type Web application with this redirect URI: <code>@RedirectUri</code></li>
+                        <li>Paste the two keys here. The secret is stored encrypted on this computer.</li>
+                    </ol>
+                    <input class="backup-input" placeholder="Client ID" aria-label="Google Client ID" autocomplete="off" @bind="ClientId" />
+                    <input class="backup-input" type="password" placeholder="Client secret" aria-label="Google Client secret" autocomplete="new-password" @bind="ClientSecret" />
+                    <Button Type="@ButtonType.Primary" OnClick="SaveDriveClientAsync">Save keys</Button>
+                }
+            </div>
+        }
+
+        <fieldset>
+            <legend>Information</legend>
+            <label class="backup-choice">
+                <input type="radio" name="backup-content" checked="@Options.FollowersOnly" @onchange="() => Options.FollowersOnly = true" />
+                <span>Followers and following<small>Also includes sent requests, people you unfollowed and blocked accounts. Fastest.</small></span>
+            </label>
+            <label class="backup-choice">
+                <input type="radio" name="backup-content" checked="@(!Options.FollowersOnly)" @onchange="() => Options.FollowersOnly = false" />
+                <span>All available information<small>Also your posts, reels, stories, login history, searches and activity. Takes longer.</small></span>
+            </label>
+        </fieldset>
+
+        <label>
+            <span>Date range</span>
+            <select class="backup-input" @bind="Options.DateRange">
+                @foreach (var (range, label) in DateRanges)
+                {
+                    <option value="@range">@label</option>
+                }
+            </select>
+        </label>
+        @if (Options.DateRange != BackupDateRange.AllTime)
+        {
+            <Alert Type="@AlertType.Info" ShowIcon
+                   Message="@("A short range may not list everyone. The app will add new people from it, but it can only tell who unfollowed you from an All time backup.")" />
+        }
+
+        <p class="backup-note">
+            A Chrome window opens and the app fills in Instagram's steps. If Instagram or Google asks for a password, type it in that window.
+        </p>
+        <Button Type="@ButtonType.Primary" Block Disabled="@(!CanStart)" Loading="@IsStarting" OnClick="StartAsync">Start backup</Button>
+    </div>
+</Modal>

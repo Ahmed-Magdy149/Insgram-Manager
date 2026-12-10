@@ -1,0 +1,56 @@
+@using System.Text.Json
+@using Microsoft.AspNetCore.SignalR.Client
+@inject NavigationManager NavigationManager
+@inject IMessageService MessageService
+@inject ILogger<LiveNotifications> Logger
+@implements IAsyncDisposable
+
+@* Shows a message on every page when a background import or job ends. *@
+
+@code {
+    private HubConnection? _hubConnection;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        _hubConnection = new HubConnectionBuilder()
+            .WithUrl(NavigationManager.ToAbsoluteUri("/hubs/notifications"))
+            .WithAutomaticReconnect()
+            .Build();
+
+        On("ImportStarted", _ => MessageService.Info("Importing your Instagram data..."));
+        On("ImportCompleted", _ => MessageService.Success("Your Instagram data is ready. The menu and the dashboard are up to date."));
+        On("ImportFailed", data => MessageService.Error($"Import failed: {Read(data, "error")}"));
+        On("AutomationJobCompleted", _ => MessageService.Success("A job finished. Its report is on the People page."));
+        On("AutomationJobPaused", _ => MessageService.Warning("A job is paused. Open People to see why."));
+
+        On("BackupChanged", data =>
+        {
+            if (Read(data, "status") == "NeedsAttention")
+                MessageService.Warning($"Your backup needs you. {Read(data, "message")}", 10);
+        });
+
+        try
+        {
+            await _hubConnection.StartAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Live notifications are unavailable");
+        }
+    }
+
+    private void On(string name, Action<JsonElement> show) =>
+        _hubConnection!.On<JsonElement>(name, data => InvokeAsync(() => show(data)));
+
+    private static string? Read(JsonElement data, string property) =>
+        data.TryGetProperty(property, out var value) ? value.ToString() : null;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_hubConnection is not null)
+            await _hubConnection.DisposeAsync();
+    }
+}

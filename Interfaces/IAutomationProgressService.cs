@@ -22,4 +22,7 @@ public interface IAutomationProgressService
     Task NotifyJobResumedAsync(string jobId);
 
     Task NotifyJobRetryingAsync(string jobId, int retryCount, int maxRetries);
+
+    /// <summary>Tells clients that one more person in a job was processed.</summary>
+    Task NotifyJobProgressAsync(string jobId);
 }

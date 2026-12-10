@@ -59,6 +59,7 @@ public static class DbInitializer
             await TryAddColumnAsync(connection, "InstagramRelationships", "FollowDate", "TEXT NULL");
             await TryAddColumnAsync(connection, "InstagramRelationships", "IsCancelled", "INTEGER NOT NULL DEFAULT 0");
             await TryAddColumnAsync(connection, "InstagramRelationships", "CancelledAt", "TEXT NULL");
+            await TryAddColumnAsync(connection, "InstagramRelationships", "RemovedAt", "TEXT NULL");
 
             await ExecuteNonQueryAsync(connection, "CREATE TABLE IF NOT EXISTS \"ImportRecords\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_ImportRecords\" PRIMARY KEY AUTOINCREMENT, \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"UpdatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"SessionId\" TEXT NOT NULL, \"FileName\" TEXT NOT NULL, \"StartedAt\" TEXT NOT NULL, \"CompletedAt\" TEXT NULL, \"Status\" TEXT NOT NULL, \"TotalRecords\" INTEGER NOT NULL, \"ImportedRecords\" INTEGER NOT NULL, \"SkippedRecords\" INTEGER NOT NULL, \"FailedRecords\" INTEGER NOT NULL, \"AccountCount\" INTEGER NOT NULL, \"RelationshipCount\" INTEGER NOT NULL, \"ErrorMessage\" TEXT NULL);");
             await ExecuteNonQueryAsync(connection, "CREATE INDEX IF NOT EXISTS \"IX_ImportRecords_SessionId\" ON \"ImportRecords\" (\"SessionId\");");
@@ -66,6 +67,14 @@ public static class DbInitializer
             await ExecuteNonQueryAsync(connection, "CREATE TABLE IF NOT EXISTS \"AutomationJobs\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_AutomationJobs\" PRIMARY KEY AUTOINCREMENT, \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"UpdatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"JobId\" TEXT NOT NULL, \"Type\" INTEGER NOT NULL, \"Status\" INTEGER NOT NULL, \"ParametersJson\" TEXT NOT NULL, \"QueuedAt\" TEXT NOT NULL, \"StartedAt\" TEXT NULL, \"CompletedAt\" TEXT NULL, \"RetryCount\" INTEGER NOT NULL, \"MaxRetries\" INTEGER NOT NULL, \"ErrorMessage\" TEXT NULL, \"ResultMessage\" TEXT NULL);");
             await ExecuteNonQueryAsync(connection, "CREATE INDEX IF NOT EXISTS \"IX_AutomationJobs_JobId\" ON \"AutomationJobs\" (\"JobId\");");
             await ExecuteNonQueryAsync(connection, "CREATE INDEX IF NOT EXISTS \"IX_AutomationJobs_Status\" ON \"AutomationJobs\" (\"Status\");");
+
+            await ExecuteNonQueryAsync(connection, "CREATE TABLE IF NOT EXISTS \"AutomationJobItems\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_AutomationJobItems\" PRIMARY KEY AUTOINCREMENT, \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"UpdatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"JobId\" TEXT NOT NULL, \"Username\" TEXT NOT NULL, \"Status\" INTEGER NOT NULL, \"Note\" TEXT NULL, \"CompletedAt\" TEXT NULL);");
+            await ExecuteNonQueryAsync(connection, "CREATE INDEX IF NOT EXISTS \"IX_AutomationJobItems_JobId_Status\" ON \"AutomationJobItems\" (\"JobId\", \"Status\");");
+
+            await ExecuteNonQueryAsync(connection, "CREATE TABLE IF NOT EXISTS \"PeopleCategories\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_PeopleCategories\" PRIMARY KEY AUTOINCREMENT, \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"UpdatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"Name\" TEXT NOT NULL, \"Keywords\" TEXT NULL, \"MinAge\" INTEGER NULL, \"MaxAge\" INTEGER NULL);");
+
+            await ExecuteNonQueryAsync(connection, "CREATE TABLE IF NOT EXISTS \"BackupRequests\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_BackupRequests\" PRIMARY KEY AUTOINCREMENT, \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"UpdatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"AccountKey\" TEXT NOT NULL, \"Destination\" INTEGER NOT NULL, \"DateRange\" INTEGER NOT NULL, \"FollowersOnly\" INTEGER NOT NULL, \"Status\" INTEGER NOT NULL, \"RequestedAt\" TEXT NULL, \"NextCheckAt\" TEXT NULL, \"CompletedAt\" TEXT NULL, \"ShowBrowser\" INTEGER NOT NULL, \"KnownDownloads\" TEXT NULL, \"MayBeIncomplete\" INTEGER NOT NULL, \"Message\" TEXT NULL, \"FileName\" TEXT NULL);");
+            await ExecuteNonQueryAsync(connection, "CREATE INDEX IF NOT EXISTS \"IX_BackupRequests_Status\" ON \"BackupRequests\" (\"Status\");");
 
             await ExecuteNonQueryAsync(connection, "CREATE TABLE IF NOT EXISTS \"InstagramSessions\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_InstagramSessions\" PRIMARY KEY AUTOINCREMENT, \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"UpdatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"AccountKey\" TEXT NOT NULL, \"Username\" TEXT NOT NULL, \"ProtectedAccessToken\" TEXT NULL, \"ProtectedCookieHeader\" TEXT NULL, \"ProtectedCsrfToken\" TEXT NULL, \"Notes\" TEXT NULL);");
             await ExecuteNonQueryAsync(connection, "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_InstagramSessions_AccountKey\" ON \"InstagramSessions\" (\"AccountKey\");");
@@ -77,6 +86,9 @@ public static class DbInitializer
             await TryAddColumnAsync(connection, "InstagramSessions", "ExpiresAt", "TEXT NULL");
 
             await ExecuteNonQueryAsync(connection, "CREATE TABLE IF NOT EXISTS \"InstagramInteractions\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_InstagramInteractions\" PRIMARY KEY AUTOINCREMENT, \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"UpdatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"AccountKey\" TEXT NOT NULL, \"Action\" TEXT NOT NULL, \"Method\" TEXT NOT NULL, \"Endpoint\" TEXT NOT NULL, \"Summary\" TEXT NULL, \"Error\" TEXT NULL, \"RequestBody\" TEXT NULL, \"ResponseBody\" TEXT NULL);");
+            await TryAddColumnAsync(connection, "InstagramInteractions", "StatusCode", "INTEGER NULL");
+            await TryAddColumnAsync(connection, "InstagramInteractions", "Success", "INTEGER NOT NULL DEFAULT 0");
+            await TryAddColumnAsync(connection, "InstagramInteractions", "Duration", "TEXT NULL");
             await ExecuteNonQueryAsync(connection, "CREATE INDEX IF NOT EXISTS \"IX_InstagramInteractions_AccountKey\" ON \"InstagramInteractions\" (\"AccountKey\");");
             await ExecuteNonQueryAsync(connection, "CREATE INDEX IF NOT EXISTS \"IX_InstagramInteractions_CreatedAt\" ON \"InstagramInteractions\" (\"CreatedAt\");");
 

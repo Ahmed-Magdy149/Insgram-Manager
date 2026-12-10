@@ -38,7 +38,66 @@ public sealed class AutomationService : IAutomationService
     /// </summary>
     public System.Threading.Channels.ChannelReader<QueuedJobSignal> QueueReader => _queue.Reader;
 
-    public async Task<string> EnqueueJobAsync(AutomationType type, Dictionary<string, object>? parameters = null)
+    public async Task<string> EnqueueJobAsync(AutomationType type, Dictionary<string, object>? parameters = null) =>
+        await EnqueueAsync(type, parameters, []);
+
+    public async Task<string> EnqueuePeopleJobAsync(AutomationType type, IReadOnlyCollection<string> usernames)
+    {
+        var people = usernames
+            .Where(u => !string.IsNullOrWhiteSpace(u))
+            .Select(u => u.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (people.Count == 0)
+            throw new ArgumentException("Select at least one person.", nameof(usernames));
+
+        return await EnqueueAsync(type, null, people);
+    }
+
+    public async Task<IReadOnlyList<PeopleJobDto>> GetPeopleJobsAsync(int take = 20)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync();
+
+        var jobs = (await GetAllJobsAsync())
+            .Where(j => Automation.Instagram.InstagramJobExecutor.Supports(j.Type))
+            .Take(take)
+            .ToList();
+        var ids = jobs.Select(j => j.JobId).ToList();
+
+        var counts = await context.AutomationJobItems
+            .Where(i => ids.Contains(i.JobId))
+            .GroupBy(i => new { i.JobId, i.Status })
+            .Select(g => new { g.Key.JobId, g.Key.Status, Count = g.Count() })
+            .ToListAsync();
+
+        return jobs
+            .Select(j => new PeopleJobDto(j, counts.Where(c => c.JobId == j.JobId).ToDictionary(c => c.Status, c => c.Count)))
+            .Where(j => j.Total > 0)
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<AutomationJobItem>> GetJobItemsAsync(string jobId)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        return await context.AutomationJobItems.AsNoTracking().Where(i => i.JobId == jobId).OrderBy(i => i.Id).ToListAsync();
+    }
+
+    /// <summary>
+    /// The queue lives in memory, so jobs left over from a previous run would never start again.
+    /// They are paused instead of resumed, because they change the user's account.
+    /// </summary>
+    public async Task PauseInterruptedJobsAsync()
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        await context.AutomationJobs
+            .Where(j => j.Status == JobStatus.Running || j.Status == JobStatus.Pending || j.Status == JobStatus.Retrying)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(j => j.Status, JobStatus.Paused)
+                .SetProperty(j => j.ErrorMessage, "The app was closed before this job finished. Resume to continue."));
+    }
+
+    private async Task<string> EnqueueAsync(AutomationType type, Dictionary<string, object>? parameters, List<string> usernames)
     {
         var jobId = Guid.NewGuid().ToString("N");
         var maxRetries = _options.Value.MaxRetries;
@@ -56,6 +115,7 @@ public sealed class AutomationService : IAutomationService
         };
 
         context.AutomationJobs.Add(job);
+        context.AutomationJobItems.AddRange(usernames.Select(u => new AutomationJobItem { JobId = jobId, Username = u }));
         await context.SaveChangesAsync();
 
         await _progressService.NotifyJobQueuedAsync(jobId, type);
@@ -91,6 +151,7 @@ public sealed class AutomationService : IAutomationService
             return false;
 
         job.Status = JobStatus.Pending;
+        job.ErrorMessage = null;
         job.UpdatedAt = DateTime.UtcNow;
         await context.SaveChangesAsync();
 
@@ -105,7 +166,7 @@ public sealed class AutomationService : IAutomationService
         await using var context = await _contextFactory.CreateDbContextAsync();
 
         var job = await context.AutomationJobs.FirstOrDefaultAsync(j => j.JobId == jobId);
-        if (job is null || job.Status != JobStatus.Failed)
+        if (job is null || job.Status is not (JobStatus.Failed or JobStatus.Retrying))
             return false;
 
         job.Status = JobStatus.Pending;

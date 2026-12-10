@@ -1,3 +1,4 @@
+using Insgram_Manager.Automation.Instagram;
 using Insgram_Manager.Domain.Enums;
 using Insgram_Manager.Interfaces;
 using Insgram_Manager.Services;
@@ -10,9 +11,8 @@ namespace Insgram_Manager.BackgroundJobs;
 /// <summary>
 /// Background worker that consumes the automation job queue channel.
 /// Runs as a hosted service, processing jobs concurrently up to MaxConcurrentWorkers.
-/// Each job is executed via the strategy pattern — currently a no-op placeholder
-/// since Instagram communication is Phase 6. The worker handles retry logic,
-/// cancellation checks, and broadcasts progress via SignalR.
+/// Jobs that use the Instagram browser run one at a time, because there is one signed-in session.
+/// The worker handles retries and status changes, and broadcasts progress via SignalR.
 /// </summary>
 public sealed class BackgroundJobWorker : BackgroundService
 {
@@ -21,15 +21,19 @@ public sealed class BackgroundJobWorker : BackgroundService
     private readonly Options.AutomationOptions _options;
     private readonly ILogger<BackgroundJobWorker> _logger;
     private readonly SemaphoreSlim _concurrencyLimiter;
+    private readonly SemaphoreSlim _browserJobs = new(1, 1);
+    private readonly InstagramJobExecutor _instagramExecutor;
 
     public BackgroundJobWorker(
         AutomationService automationService,
         IAutomationProgressService progressService,
+        InstagramJobExecutor instagramExecutor,
         IOptions<Options.AutomationOptions> options,
         ILogger<BackgroundJobWorker> logger)
     {
         _automationService = automationService;
         _progressService = progressService;
+        _instagramExecutor = instagramExecutor;
         _options = options.Value;
         _logger = logger;
         _concurrencyLimiter = new SemaphoreSlim(_options.MaxConcurrentWorkers, _options.MaxConcurrentWorkers);
@@ -37,6 +41,8 @@ public sealed class BackgroundJobWorker : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        await _automationService.PauseInterruptedJobsAsync();
+
         if (!_options.Enabled)
         {
             _logger.LogInformation("Automation engine is disabled. Background worker will not start.");
@@ -55,10 +61,19 @@ public sealed class BackgroundJobWorker : BackgroundService
 
     private async Task ProcessJobAsync(QueuedJobSignal signal, CancellationToken cancellationToken)
     {
+        var usesBrowser = InstagramJobExecutor.Supports(signal.Type);
+        var hasBrowser = false;
+
         try
         {
+            if (usesBrowser)
+            {
+                await _browserJobs.WaitAsync(cancellationToken);
+                hasBrowser = true;
+            }
+
             var job = await _automationService.GetJobAsync(signal.JobId);
-            if (job is null || job.Status is JobStatus.Cancelled or JobStatus.Paused)
+            if (job is null || job.Status != JobStatus.Pending)
                 return;
 
             await _automationService.UpdateJobStatusAsync(signal.JobId, JobStatus.Running);
@@ -68,32 +83,52 @@ public sealed class BackgroundJobWorker : BackgroundService
 
             try
             {
-                var result = await ExecuteJobAsync(signal, cancellationToken);
+                var result = usesBrowser
+                    ? await _instagramExecutor.RunAsync(signal.JobId, signal.Type, cancellationToken)
+                    : new JobRunResult(JobStatus.Failed, $"{signal.Type} automation is not implemented.");
 
-                if (result.Success)
-                {
-                    await _automationService.UpdateJobStatusAsync(
-                        signal.JobId, JobStatus.Completed, resultMessage: result.Message);
-                    await _progressService.NotifyJobCompletedAsync(signal.JobId, signal.Type, result.Message);
-                }
-                else
-                {
-                    await HandleJobFailureAsync(signal, result.Error ?? "Unknown error", cancellationToken);
-                }
+                await ApplyResultAsync(signal, result);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                await _automationService.UpdateJobStatusAsync(signal.JobId, JobStatus.Cancelled, "Worker shutting down.");
-                await _progressService.NotifyJobCancelledAsync(signal.JobId);
+                await _automationService.UpdateJobStatusAsync(signal.JobId, JobStatus.Paused, "The app was closed before this job finished. Resume to continue.");
             }
             catch (Exception ex)
             {
                 await HandleJobFailureAsync(signal, ex.Message, cancellationToken);
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Job {JobId} could not be processed", signal.JobId);
+        }
         finally
         {
+            if (hasBrowser)
+                _browserJobs.Release();
             _concurrencyLimiter.Release();
+        }
+    }
+
+    private async Task ApplyResultAsync(QueuedJobSignal signal, JobRunResult result)
+    {
+        switch (result.Status)
+        {
+            case JobStatus.Completed:
+                await _automationService.UpdateJobStatusAsync(signal.JobId, JobStatus.Completed, resultMessage: result.Message);
+                await _progressService.NotifyJobCompletedAsync(signal.JobId, signal.Type, result.Message);
+                break;
+            case JobStatus.Paused:
+                await _automationService.UpdateJobStatusAsync(signal.JobId, JobStatus.Paused, errorMessage: result.Message);
+                await _progressService.NotifyJobPausedAsync(signal.JobId);
+                break;
+            case JobStatus.Failed:
+                await _automationService.UpdateJobStatusAsync(signal.JobId, JobStatus.Failed, errorMessage: result.Message);
+                await _progressService.NotifyJobFailedAsync(signal.JobId, signal.Type, result.Message ?? "Unknown error");
+                break;
         }
     }
 
@@ -120,23 +155,6 @@ public sealed class BackgroundJobWorker : BackgroundService
             await _automationService.UpdateJobStatusAsync(signal.JobId, JobStatus.Failed, errorMessage: error);
             await _progressService.NotifyJobFailedAsync(signal.JobId, signal.Type, error);
         }
-    }
-
-    /// <summary>
-    /// Executes the job based on its automation type.
-    /// Phase 5: No Instagram communication yet — returns a placeholder result.
-    /// Phase 6 will inject IAutomationStrategy implementations.
-    /// </summary>
-    private static Task<(bool Success, string? Message, string? Error)> ExecuteJobAsync(
-        QueuedJobSignal signal, CancellationToken cancellationToken)
-    {
-        return signal.Type switch
-        {
-            AutomationType.CancelPendingRequests => Task.FromResult<(bool Success, string? Message, string? Error)>(
-                (false, null, "Cancel pending requests requires Instagram communication (Phase 6).")),
-            _ => Task.FromResult<(bool Success, string? Message, string? Error)>(
-                (false, null, $"{signal.Type} automation is not yet implemented. Requires Instagram communication layer (Phase 6)."))
-        };
     }
 
     public override void Dispose()

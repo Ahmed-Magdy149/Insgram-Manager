@@ -41,6 +41,16 @@ public sealed class BrowserAuthOptions
     public string BaseUrl { get; set; } = "https://www.instagram.com";
 
     /// <summary>
+    /// Instagram's "Export your information" page.
+    /// </summary>
+    public string ExportCenterUrl { get; set; } = "https://accountscenter.instagram.com/info_and_permissions/dyi/";
+
+    /// <summary>
+    /// How long an export screen may stay unchanged before the user is asked to help, in seconds.
+    /// </summary>
+    public int ExportStuckSeconds { get; set; } = 20;
+
+    /// <summary>
     /// Channel to use for Playwright Chromium launch.
     /// </summary>
     public string BrowserChannel { get; set; } = "chrome";

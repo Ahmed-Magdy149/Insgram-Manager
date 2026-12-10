@@ -2,47 +2,136 @@
 @layout MainLayout
 @inherits ImportPageBase
 
-<PageTitle>Import &middot; Insgram Manager</PageTitle>
+<PageTitle>Get my data &middot; Insgram Manager</PageTitle>
 
 <div class="import-page">
-    <h1 class="import-title">Import Instagram Data</h1>
-    <p class="import-subtitle">Upload a ZIP archive of your Instagram data export to import profiles.</p>
+    <div>
+        <h1 class="import-title">Get my data</h1>
+        <p class="import-subtitle">Choose one way. Both end the same: the app opens the file and fills the menu and the dashboard.</p>
+    </div>
 
-    @if (HasResult)
+    @if (IsImporting)
     {
-        <Card Class="import-summary-card">
-            <Title Level="4">Import Summary</Title>
-            <Descriptions Column="3" Bordered>
-                <DescriptionsItem Title="Status">@ResultStatus</DescriptionsItem>
-                <DescriptionsItem Title="Total Files">@LastResult.TotalRecords</DescriptionsItem>
-                <DescriptionsItem Title="Imported">@LastResult.ImportedRecords</DescriptionsItem>
-                <DescriptionsItem Title="Skipped">@LastResult.SkippedRecords</DescriptionsItem>
-                <DescriptionsItem Title="Errors">@LastResult.Errors.Count</DescriptionsItem>
-            </Descriptions>
-            @if (LastResult.Errors.Count > 0)
-            {
-                <Alert Type="@AlertType.Error" Message="Import Errors" Description="@string.Join("\n", LastResult.Errors)" ShowIcon Class="import-errors-alert" />
-            }
-            <Button Type="@ButtonType.Primary" OnClick="Reset">New Import</Button>
-        </Card>
+        <section class="import-card" aria-live="polite">
+            <strong>@ProgressText</strong>
+            <Progress Percent="@ProgressPercent" Status="@ProgressStatus.Active" />
+            <span class="import-subtitle">@FileName</span>
+        </section>
     }
-    else
+
+    @if (ErrorMessage is not null)
     {
-        <Card Class="import-upload-card">
-            <InputFile OnChange="HandleFileChange" Accept=".zip" multiple="false" class="import-file-input" />
-            <div class="import-dropzone">
+        <Alert Type="@AlertType.Error" Message="@ErrorMessage" ShowIcon />
+    }
+
+    <div class="import-ways">
+        <section class="import-card">
+            <h2 class="import-card-title"><Icon Type="file-zip" /> I already have the file</h2>
+            <p class="import-subtitle">No login needed. Add the ZIP file that Instagram gave you.</p>
+
+            <label class="import-dropzone @(IsImporting ? "import-dropzone--busy" : "")">
+                <InputFile OnChange="HandleFileChange" accept=".zip" class="import-file-input" disabled="@IsImporting" aria-label="Add the Instagram ZIP file" />
                 <Icon Type="inbox" Class="import-dropzone-icon" />
-                <p class="import-dropzone-text">Click to browse or drag and drop your ZIP file</p>
-                <p class="import-dropzone-hint">Supports Instagram data export ZIP archives (.zip)</p>
+                <strong>Add the file</strong>
+                <span class="import-subtitle">Click here or drop the ZIP file</span>
+            </label>
+
+            <details>
+                <summary class="import-subtitle">More options</summary>
+                <label class="import-option">
+                    <input type="checkbox" @bind="AllowLargeRemovals" />
+                    <span>My lists really got much shorter, so mark the missing people as removed</span>
+                </label>
+            </details>
+            <p class="import-subtitle">A new Instagram file in your Downloads folder is also added by itself while the app is running.</p>
+        </section>
+
+        <BackupPanel />
+    </div>
+
+    @if (Overview?.LastImport is { } import)
+    {
+        <section class="import-card">
+            <div class="import-row">
+                <h2 class="import-card-title"><Icon Type="check-circle" /> What is in the app now</h2>
+                <span class="import-spacer"></span>
+                <a class="ant-btn ant-btn-primary" href="">Open the dashboard</a>
+            </div>
+            <p class="import-subtitle">From @import.FileName, added on @import.ImportedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</p>
+
+            @foreach (var warning in import.Warnings)
+            {
+                <Alert Type="@AlertType.Warning" Message="@warning" ShowIcon />
+            }
+
+            <div class="import-table-wrap">
+                <table class="import-table">
+                    <thead>
+                        <tr>
+                            <th>List</th>
+                            <th>In the app now</th>
+                            @if (import.Lists.Count > 0)
+                            {
+                                <th>New in this file</th>
+                                <th>No longer there</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var list in PeopleLists.Exported)
+                        {
+                            var change = import.Lists.FirstOrDefault(l => l.Type == list.Type);
+                            <tr @key="list.Slug">
+                                <td><a href="@list.Href">@list.Label</a></td>
+                                <td>@Count(list.Segment).ToString("N0")</td>
+                                @if (import.Lists.Count > 0)
+                                {
+                                    @if (change is null)
+                                    {
+                                        <td colspan="2" class="import-subtitle">Not in this file</td>
+                                    }
+                                    else
+                                    {
+                                        <td>@(change.Added == 0 ? "—" : $"+{change.Added:N0}")</td>
+                                        <td>@(change.Removed == 0 ? "—" : $"−{change.Removed:N0}")</td>
+                                    }
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
             </div>
 
-            @if (IsImporting)
+            @if (import.Lists.FirstOrDefault(l => l.Type == RelationshipType.RecentlyUnfollowed)?.InFile > Count(PeopleSegment.UnfollowedByMe))
             {
-                <div class="import-progress">
-                    <Progress Percent="@ProgressPercent" Status="@ProgressStatus" />
-                    <p class="import-progress-status">@ProgressStatusText</p>
-                </div>
+                <p class="import-subtitle">"Recently unfollowed" leaves out people you followed again.</p>
             }
-        </Card>
+
+            <div class="import-groups">
+                @foreach (var group in ExportCatalog.Groups.Where(g => g.Key != ExportCatalog.PeopleGroup))
+                {
+                    var items = Overview.Groups.FirstOrDefault(g => g.Key == group.Key)?.Items;
+                    <div class="import-group" @key="group.Key">
+                        <strong>@group.Label</strong>
+                        @if (items is null)
+                        {
+                            <span class="import-subtitle">Not added</span>
+                        }
+                        else
+                        {
+                            <a href="@items[0].Href">@items.Sum(i => i.Count).ToString("N0") entries</a>
+                        }
+                    </div>
+                }
+            </div>
+
+            @if (!import.Groups.Contains(ExportCatalog.MediaGroup))
+            {
+                <p class="import-subtitle">
+                    @(Overview.Groups.Any(g => g.Key == ExportCatalog.MediaGroup) ? "This file has no media, so the media here is from an earlier file." : "This file has no media.")
+                    To get your newest posts, reels and stories, ask Instagram for "All available information".
+                </p>
+            }
+        </section>
     }
 </div>

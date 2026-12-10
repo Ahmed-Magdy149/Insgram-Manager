@@ -4,6 +4,7 @@ using Insgram_Manager.Events;
 using Insgram_Manager.Import.Factories;
 using Insgram_Manager.Import.Interfaces;
 using Insgram_Manager.Import.Models;
+using Insgram_Manager.Import.Parsers;
 using Insgram_Manager.Infrastructure;
 using Insgram_Manager.Interfaces;
 using Insgram_Manager.Options;
@@ -22,21 +23,33 @@ namespace Insgram_Manager.Import.Services;
 /// </summary>
 public sealed class ImportService : IImportService
 {
+    // The folder watcher, a backup and the Import page can all start an import. Two at once could store people twice.
+    private static readonly SemaphoreSlim ImportLock = new(1, 1);
+
     private readonly IZipExtractionService _zipService;
     private readonly IFileSystemService _fileSystemService;
     private readonly IImportParserFactory _parserFactory;
     private readonly IImportProgressService _progressService;
+    private readonly IExportLibrary _library;
     private readonly IDbContextFactory<Data.ApplicationDbContext> _contextFactory;
     private readonly IOptions<ImportOptions> _importOptions;
     private readonly ILogger<ImportService> _logger;
 
     private static readonly string[] SupportedHtmlPatterns = ["*.html", "*.htm"];
 
+    private static readonly RelationshipType[] CompleteLists =
+        [RelationshipType.Followers, RelationshipType.Following, RelationshipType.PendingRequests, RelationshipType.Blocked];
+
+    // Small lists that simply mirror the newest export. Losing a name here never counts as someone leaving.
+    private static readonly RelationshipType[] MirroredLists =
+        [RelationshipType.CloseFriends, RelationshipType.Favorites, RelationshipType.RemovedSuggestions];
+
     public ImportService(
         IZipExtractionService zipService,
         IFileSystemService fileSystemService,
         IImportParserFactory parserFactory,
         IImportProgressService progressService,
+        IExportLibrary library,
         IDbContextFactory<Data.ApplicationDbContext> contextFactory,
         IOptions<ImportOptions> importOptions,
         ILogger<ImportService> logger)
@@ -45,6 +58,7 @@ public sealed class ImportService : IImportService
         _fileSystemService = fileSystemService;
         _parserFactory = parserFactory;
         _progressService = progressService;
+        _library = library;
         _contextFactory = contextFactory;
         _importOptions = importOptions;
         _logger = logger;
@@ -52,9 +66,24 @@ public sealed class ImportService : IImportService
 
     public async Task<ImportResult> ImportAsync(ImportRequest request)
     {
+        await ImportLock.WaitAsync();
+        try
+        {
+            return await RunImportAsync(request);
+        }
+        finally
+        {
+            ImportLock.Release();
+        }
+    }
+
+    private async Task<ImportResult> RunImportAsync(ImportRequest request)
+    {
         var sessionId = Guid.NewGuid().ToString("N");
         var statistics = new ImportStatistics();
         var errors = new List<string>();
+        string? tempZipPath = null;
+        string? extractionPath = null;
 
         try
         {
@@ -63,7 +92,7 @@ public sealed class ImportService : IImportService
             _logger.LogInformation("Starting import session {SessionId} for file {FileName}", sessionId, request.FileName);
 
             // Step 1: Save uploaded stream to temp file
-            var tempZipPath = await SaveStreamToTempFileAsync(request);
+            tempZipPath = await SaveStreamToTempFileAsync(request);
             _logger.LogDebug("Saved uploaded file to: {Path}", tempZipPath);
 
             // Step 2: Validate ZIP
@@ -74,26 +103,30 @@ public sealed class ImportService : IImportService
                 return BuildResult(false, 0, 0, 0, errors, sessionId);
             }
 
-            // Step 3: Extract ZIP
-            var extractionPath = await _zipService.ExtractToTempAsync(tempZipPath);
-            _logger.LogInformation("Extracted ZIP to: {Path}", extractionPath);
+            // Step 3: Extract only the follower/following lists. Full exports can hold gigabytes of media.
+            var extraction = await _zipService.ExtractMatchingToTempAsync(tempZipPath, HtmlImportParser.IsRelationshipFile);
+            extractionPath = extraction.DirectoryPath;
 
             // Step 4: Detect supported HTML files
             var htmlFiles = DetectHtmlFiles(extractionPath);
-            _logger.LogInformation("Detected {Count} HTML files in extraction directory", htmlFiles.Count);
+            _logger.LogInformation("Detected {Count} relationship files in the archive", htmlFiles.Count);
 
-            if (htmlFiles.Count == 0)
+            // Step 5: Copy media, history and activity
+            await _progressService.NotifyProgressAsync(sessionId, statistics, ImportSessionStatus.BuildingLibrary);
+            var library = await _library.UpdateAsync([tempZipPath, .. request.OtherParts], request.IsPartial);
+
+            if (htmlFiles.Count == 0 && library.Groups.Count == 0)
             {
-                errors.Add("No supported HTML files found in the ZIP archive.");
-                await CleanupAsync(tempZipPath, extractionPath);
-                await _progressService.NotifyFailedAsync(sessionId, "No HTML files found.");
+                errors.Add("This file has no Instagram data the app can read. Export again with the format set to HTML.");
+                await _progressService.NotifyFailedAsync(sessionId, errors[0]);
+                await SaveFailedImportRecordAsync(sessionId, request.FileName, new InvalidDataException(errors[0]));
                 return BuildResult(false, 0, 0, 0, errors, sessionId);
             }
 
             statistics.TotalRecords = htmlFiles.Count;
             await _progressService.NotifyProgressAsync(sessionId, statistics, ImportSessionStatus.Parsing);
 
-            // Step 5: Parse each HTML file
+            // Step 6: Parse each HTML file
             var allProfiles = new List<InstagramProfileModel>();
             var allRelationships = new List<InstagramRelationshipModel>();
 
@@ -133,16 +166,16 @@ public sealed class ImportService : IImportService
                 await _progressService.NotifyProgressAsync(sessionId, statistics, ImportSessionStatus.Processing);
             }
 
-            // Step 6: Save to SQLite
-            var savedCount = await SaveToDatabaseAsync(allProfiles, allRelationships, sessionId);
+            // Step 7: Save to SQLite
+            var changes = new List<ListChange>();
+            var savedCount = await SaveToDatabaseAsync(allProfiles, allRelationships, sessionId, extraction.ExportedAt, request, changes, errors);
+            errors.AddRange(library.Warnings);
             _logger.LogInformation("Saved {Count} accounts and {RelationshipCount} relationships to database",
                 savedCount.accountCount, savedCount.relationshipCount);
 
-            // Step 7: Save import record for dashboard history
+            // Step 8: Save import record for dashboard history
             await SaveImportRecordAsync(sessionId, request.FileName, statistics, savedCount, errors);
-
-            // Step 8: Cleanup
-            await CleanupAsync(tempZipPath, extractionPath);
+            await SaveSummaryAsync(request.FileName, changes, library, errors);
 
             // Step 9: Complete
             await _progressService.NotifyCompletedAsync(sessionId, statistics);
@@ -173,6 +206,36 @@ public sealed class ImportService : IImportService
             }
             return BuildResult(false, statistics.TotalRecords, statistics.ImportedRecords, statistics.SkippedRecords, errors, sessionId);
         }
+        finally
+        {
+            await CleanupAsync(tempZipPath, extractionPath);
+        }
+    }
+
+    private async Task SaveSummaryAsync(string fileName, List<ListChange> changes, LibraryUpdate library, List<string> errors)
+    {
+        // Adding the same file again changes nothing, so keep showing what it brought the first time.
+        if (_library.Index.LastImport is { } previous && previous.FileName == fileName)
+        {
+            changes = changes
+                .Select(c => previous.Lists.FirstOrDefault(p => p.Type == c.Type) is { } first
+                    ? c with { Added = c.Added + first.Added, Removed = c.Removed + first.Removed }
+                    : c)
+                .ToList();
+        }
+
+        IEnumerable<string> groups = library.Groups;
+        if (changes.Count > 0)
+            groups = groups.Append(ExportCatalog.PeopleGroup).Distinct();
+
+        await _library.SaveSummaryAsync(new ImportSummary
+        {
+            FileName = fileName,
+            ImportedAt = DateTime.UtcNow,
+            Lists = changes,
+            Groups = [.. groups],
+            Warnings = [.. errors]
+        });
     }
 
     private async Task<string> SaveStreamToTempFileAsync(ImportRequest request)
@@ -203,7 +266,11 @@ public sealed class ImportService : IImportService
     private async Task<(int accountCount, int relationshipCount)> SaveToDatabaseAsync(
         List<InstagramProfileModel> profiles,
         List<InstagramRelationshipModel> relationships,
-        string sessionId)
+        string sessionId,
+        DateTime exportedAt,
+        ImportRequest request,
+        List<ListChange> changes,
+        List<string> errors)
     {
         await using var context = await _contextFactory.CreateDbContextAsync();
         await using var transaction = await context.Database.BeginTransactionAsync();
@@ -265,54 +332,7 @@ public sealed class ImportService : IImportService
                 savedCount++;
             }
 
-            var relationshipCount = 0;
-            var seenRelationships = new HashSet<(string username, RelationshipType type)>(
-                new RelationshipKeyComparer());
-
-            foreach (var relationship in relationships)
-            {
-                if (string.IsNullOrWhiteSpace(relationship.Username))
-                    continue;
-
-                var normalizedUsername = Normalize(relationship.Username, 256);
-                var normalizedFullName = Normalize(relationship.FullName, 512);
-                var normalizedProfileUrl = Normalize(relationship.ProfileUrl, 2048);
-
-                if (!seenRelationships.Add((normalizedUsername, relationship.RelationshipType)))
-                    continue;
-
-                if (skipDuplicates)
-                {
-                    var existing = await context.InstagramRelationships
-                        .FirstOrDefaultAsync(r =>
-                            r.Username == normalizedUsername &&
-                            r.RelationshipType == relationship.RelationshipType);
-
-                    if (existing is not null)
-                    {
-                        existing.FullName = normalizedFullName;
-                        existing.ProfileUrl = normalizedProfileUrl;
-                        existing.SourceFileName = normalizedProfileUrl;
-                        existing.ImportSessionId = sessionId;
-                        existing.FollowDate = relationship.FollowDate ?? existing.FollowDate;
-                        existing.UpdatedAt = DateTime.UtcNow;
-                        relationshipCount++;
-                        continue;
-                    }
-                }
-
-                context.InstagramRelationships.Add(new InstagramRelationship
-                {
-                    Username = normalizedUsername,
-                    FullName = normalizedFullName,
-                    ProfileUrl = normalizedProfileUrl,
-                    RelationshipType = relationship.RelationshipType,
-                    SourceFileName = normalizedProfileUrl,
-                    ImportSessionId = sessionId,
-                    FollowDate = relationship.FollowDate
-                });
-                relationshipCount++;
-            }
+            var relationshipCount = await SyncRelationshipsAsync(context, relationships, sessionId, exportedAt, request, changes, errors);
 
             await context.SaveChangesAsync();
             await transaction.CommitAsync();
@@ -339,13 +359,108 @@ public sealed class ImportService : IImportService
         }
     }
 
-    private sealed class RelationshipKeyComparer : IEqualityComparer<(string username, RelationshipType type)>
+    /// <summary>
+    /// Makes the stored lists match the export: adds new people, refreshes existing ones,
+    /// and marks people who are no longer in a list as removed.
+    /// </summary>
+    private async Task<int> SyncRelationshipsAsync(
+        Data.ApplicationDbContext context,
+        List<InstagramRelationshipModel> relationships,
+        string sessionId,
+        DateTime exportedAt,
+        ImportRequest request,
+        List<ListChange> changes,
+        List<string> errors)
     {
-        public bool Equals((string username, RelationshipType type) x, (string username, RelationshipType type) y)
-            => string.Equals(x.username, y.username, StringComparison.OrdinalIgnoreCase) && x.type == y.type;
+        var now = DateTime.UtcNow;
+        var count = 0;
 
-        public int GetHashCode((string username, RelationshipType type) obj)
-            => HashCode.Combine(obj.username.ToLowerInvariant(), obj.type);
+        // ZIP timestamps carry no time zone, so a change made within a day of the export is treated as newer than it.
+        var exportIsNewerThan = exportedAt.AddDays(-1);
+
+        foreach (var group in relationships.GroupBy(r => r.RelationshipType))
+        {
+            var incoming = group
+                .Where(r => !string.IsNullOrWhiteSpace(r.Username))
+                .DistinctBy(r => r.Username.Trim(), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(r => r.Username.Trim(), StringComparer.OrdinalIgnoreCase);
+
+            var stored = await context.InstagramRelationships
+                .IgnoreQueryFilters()
+                .Where(r => r.RelationshipType == group.Key)
+                .ToListAsync();
+
+            var storedByName = stored
+                .GroupBy(r => r.Username, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.OrderBy(r => r.RemovedAt.HasValue).First(), StringComparer.OrdinalIgnoreCase);
+
+            var added = 0;
+            foreach (var (username, model) in incoming)
+            {
+                count++;
+
+                if (!storedByName.TryGetValue(username, out var row))
+                {
+                    context.InstagramRelationships.Add(new InstagramRelationship
+                    {
+                        Username = Normalize(username, 256)!,
+                        FullName = Normalize(model.FullName, 512),
+                        ProfileUrl = Normalize(model.ProfileUrl, 2048),
+                        RelationshipType = group.Key,
+                        SourceFileName = Normalize(model.ProfileUrl, 512),
+                        ImportSessionId = sessionId,
+                        FollowDate = model.FollowDate
+                    });
+                    added++;
+                    continue;
+                }
+
+                row.FullName = Normalize(model.FullName, 512) ?? row.FullName;
+                row.ProfileUrl = Normalize(model.ProfileUrl, 2048);
+                row.ImportSessionId = sessionId;
+                row.FollowDate = model.FollowDate ?? row.FollowDate;
+                row.UpdatedAt = now;
+
+                if (row.RemovedAt < exportIsNewerThan)
+                {
+                    row.RemovedAt = null;
+                    added++;
+                }
+
+                if (row.IsCancelled && row.CancelledAt < exportIsNewerThan)
+                {
+                    row.IsCancelled = false;
+                    row.CancelledAt = null;
+                }
+            }
+
+            changes.Add(new ListChange(group.Key, incoming.Count, added, 0));
+
+            // The other lists are histories that Instagram trims, so a missing name means nothing there.
+            if (request.IsPartial || (!CompleteLists.Contains(group.Key) && !MirroredLists.Contains(group.Key)))
+                continue;
+
+            var active = stored.Where(r => r.RemovedAt is null && !r.IsCancelled).ToList();
+            var missing = active.Where(r => !incoming.ContainsKey(r.Username)).ToList();
+
+            // An export limited to a date range holds only part of the list. Never read that as a mass unfollow.
+            if (CompleteLists.Contains(group.Key) && !request.AllowLargeRemovals && active.Count >= 50 && missing.Count > active.Count * 0.4)
+            {
+                errors.Add($"The {group.Key} list has only {incoming.Count} people, but {active.Count} were stored. " +
+                           "Nobody was marked as removed. Export again with Date range = All time, or tick the box on the Import page if your list really shrank.");
+                continue;
+            }
+
+            foreach (var row in missing)
+            {
+                row.RemovedAt = now;
+                row.UpdatedAt = now;
+            }
+
+            changes[^1] = changes[^1] with { Removed = missing.Count };
+        }
+
+        return count;
     }
 
     private async Task SaveImportRecordAsync(
@@ -398,9 +513,9 @@ public sealed class ImportService : IImportService
         await context.SaveChangesAsync();
     }
 
-    private async Task CleanupAsync(params string[] paths)
+    private async Task CleanupAsync(params string?[] paths)
     {
-        foreach (var path in paths)
+        foreach (var path in paths.OfType<string>())
         {
             try
             {

@@ -1,3 +1,4 @@
+using Insgram_Manager.Automation.Instagram;
 using Insgram_Manager.Data;
 using Insgram_Manager.Domain.Enums;
 using Insgram_Manager.Interfaces;
@@ -22,6 +23,8 @@ public sealed class InstagramDeleteService : IInstagramDeleteService
     private readonly IInstagramBrowserService _browserService;
     private readonly IPendingRequestService _pendingRequestService;
     private readonly IDbContextFactory<Data.ApplicationDbContext> _contextFactory;
+    private readonly InstagramProfileActions _profileActions;
+    private readonly IDataOverviewService _overview;
     private readonly BrowserAuthOptions _options;
     private readonly ILogger<InstagramDeleteService> _logger;
 
@@ -31,6 +34,8 @@ public sealed class InstagramDeleteService : IInstagramDeleteService
         IBrowserProfileService profileService,
         IInstagramBrowserService browserService,
         IPendingRequestService pendingRequestService,
+        InstagramProfileActions profileActions,
+        IDataOverviewService overview,
         IOptions<BrowserAuthOptions> options,
         ILogger<InstagramDeleteService> logger)
     {
@@ -39,6 +44,8 @@ public sealed class InstagramDeleteService : IInstagramDeleteService
         _profileService = profileService;
         _browserService = browserService;
         _pendingRequestService = pendingRequestService;
+        _profileActions = profileActions;
+        _overview = overview;
         _options = options.Value;
         _logger = logger;
     }
@@ -104,7 +111,7 @@ public sealed class InstagramDeleteService : IInstagramDeleteService
         finally
         {
             if (page is not null)
-                await _browserService.CloseAsync();
+                await _browserService.CloseAsync(page);
         }
     }
 
@@ -202,6 +209,20 @@ public sealed class InstagramDeleteService : IInstagramDeleteService
                     CurrentUsername = username
                 });
 
+                if (item.MustStop)
+                {
+                    return new DeleteResult
+                    {
+                        Success = false,
+                        TotalRequested = usernames.Count,
+                        Succeeded = succeeded,
+                        Failed = failed,
+                        Skipped = skipped,
+                        Items = items,
+                        Error = item.Error
+                    };
+                }
+
                 await page.WaitForTimeoutAsync(1500);
             }
 
@@ -250,143 +271,30 @@ public sealed class InstagramDeleteService : IInstagramDeleteService
         finally
         {
             if (page is not null)
-                await _browserService.CloseAsync();
+                await _browserService.CloseAsync(page);
         }
     }
 
     private async Task<DeleteItemResult> UnfollowUserAsync(IPage page, string username, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        var result = await _profileActions.CancelRequestAsync(page, username, cancellationToken);
 
-        var profileUrl = $"{_options.BaseUrl}/{username}/";
-        _logger.LogInformation("Navigating to {Url} to unfollow {Username}", profileUrl, username);
-
-        await page.GotoAsync(profileUrl, new PageGotoOptions
-        {
-            WaitUntil = WaitUntilState.DOMContentLoaded,
-            Timeout = _options.NavigationTimeoutSeconds * 1000f
-        });
-
-        await page.WaitForTimeoutAsync(2000);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var currentUrl = page.Url;
-        if (currentUrl.Contains("/accounts/login", StringComparison.OrdinalIgnoreCase))
-        {
-            _logger.LogWarning("Redirected to login page — session may have expired");
-            return new DeleteItemResult { Username = username, Status = DeleteItemStatus.Failed, Error = "Session expired." };
-        }
-
-        if (currentUrl.Equals($"{_options.BaseUrl}/", StringComparison.OrdinalIgnoreCase) ||
-            currentUrl.Contains("?", StringComparison.OrdinalIgnoreCase) && !currentUrl.Contains($"/{username}", StringComparison.OrdinalIgnoreCase))
-        {
-            _logger.LogInformation("User {Username} not found — profile redirected", username);
+        if (result.Status is JobItemStatus.Done or JobItemStatus.NotFound or JobItemStatus.Skipped)
             await MarkAsCancelledAsync(username, cancellationToken);
-            return new DeleteItemResult { Username = username, Status = DeleteItemStatus.NotFound };
-        }
 
-        var privateBadge = await page.QuerySelectorAsync("text='This Account is Private'");
-        if (privateBadge is not null && await privateBadge.IsVisibleAsync())
+        return new DeleteItemResult
         {
-            _logger.LogInformation("User {Username} is private — checking follow state", username);
-        }
-
-        var followingButtonSelectors = new[]
-        {
-            "button:has-text('Following')",
-            "button:has-text('Requested')",
-            "div[role='button']:has-text('Following')",
-            "div[role='button']:has-text('Requested')",
-            "button[type='button']:has-text('Following')",
-            "button[type='button']:has-text('Requested')"
+            Username = username,
+            Error = result.Note,
+            MustStop = result.MustStop,
+            Status = result.Status switch
+            {
+                JobItemStatus.Done => DeleteItemStatus.Deleted,
+                JobItemStatus.Skipped => DeleteItemStatus.AlreadyRemoved,
+                JobItemStatus.NotFound => DeleteItemStatus.NotFound,
+                _ => DeleteItemStatus.Failed
+            }
         };
-
-        IElementHandle? actionButton = null;
-        foreach (var selector in followingButtonSelectors)
-        {
-            try
-            {
-                actionButton = await page.QuerySelectorAsync(selector);
-                if (actionButton is not null && await actionButton.IsVisibleAsync())
-                    break;
-                actionButton = null;
-            }
-            catch
-            {
-            }
-        }
-
-        if (actionButton is null)
-        {
-            var followButtonSelectors = new[]
-            {
-                "button:has-text('Follow')",
-                "div[role='button']:has-text('Follow')"
-            };
-
-            foreach (var selector in followButtonSelectors)
-            {
-                try
-                {
-                    var followBtn = await page.QuerySelectorAsync(selector);
-                    if (followBtn is not null && await followBtn.IsVisibleAsync())
-                    {
-                        _logger.LogInformation("User {Username} is not followed — skipping", username);
-                        await MarkAsCancelledAsync(username, cancellationToken);
-                        return new DeleteItemResult { Username = username, Status = DeleteItemStatus.AlreadyRemoved };
-                    }
-                }
-                catch
-                {
-                }
-            }
-
-            _logger.LogInformation("No Following/Requested/Follow button found for {Username} — may be already removed", username);
-            await MarkAsCancelledAsync(username, cancellationToken);
-            return new DeleteItemResult { Username = username, Status = DeleteItemStatus.AlreadyRemoved };
-        }
-
-        var buttonText = await actionButton.TextContentAsync() ?? string.Empty;
-
-        if (buttonText.Contains("Requested", StringComparison.OrdinalIgnoreCase))
-        {
-            _logger.LogInformation("Found 'Requested' button for {Username} — clicking to cancel request", username);
-        }
-        else if (buttonText.Contains("Following", StringComparison.OrdinalIgnoreCase))
-        {
-            _logger.LogInformation("Found 'Following' button for {Username} — clicking to unfollow", username);
-        }
-
-        await actionButton.ClickAsync();
-        await page.WaitForTimeoutAsync(1000);
-
-        var confirmSelectors = new[]
-        {
-            "button:has-text('Unfollow')",
-            "div[role='button']:has-text('Unfollow')"
-        };
-
-        foreach (var selector in confirmSelectors)
-        {
-            try
-            {
-                var confirmBtn = await page.QuerySelectorAsync(selector);
-                if (confirmBtn is not null && await confirmBtn.IsVisibleAsync())
-                {
-                    await confirmBtn.ClickAsync();
-                    await page.WaitForTimeoutAsync(1500);
-                    break;
-                }
-            }
-            catch
-            {
-            }
-        }
-
-        await MarkAsCancelledAsync(username, cancellationToken);
-
-        _logger.LogInformation("Successfully unfollowed {Username}", username);
-        return new DeleteItemResult { Username = username, Status = DeleteItemStatus.Deleted };
     }
 
     private async Task MarkAsCancelledAsync(string username, CancellationToken cancellationToken)
@@ -401,6 +309,7 @@ public sealed class InstagramDeleteService : IInstagramDeleteService
             relationship.CancelledAt = DateTime.UtcNow;
             relationship.UpdatedAt = DateTime.UtcNow;
             await context.SaveChangesAsync(cancellationToken);
+            _overview.Invalidate();
             _logger.LogInformation("Marked {Username} as cancelled in database (Id={Id})", username, relationship.Id);
         }
         else

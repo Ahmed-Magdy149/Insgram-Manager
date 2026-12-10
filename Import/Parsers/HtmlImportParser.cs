@@ -221,6 +221,20 @@ public sealed partial class HtmlImportParser : IInstagramImportParser
     }
 
     /// <summary>
+    /// True for archive entries that hold a follower/following style list this parser understands.
+    /// </summary>
+    public static bool IsRelationshipFile(string entryPath)
+    {
+        var path = entryPath.Replace('\\', '/');
+        if (!path.EndsWith(".html", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".htm", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var folder = Path.GetFileName(Path.GetDirectoryName(path) ?? string.Empty);
+        return (folder.Length == 0 || folder.Equals("followers_and_following", StringComparison.OrdinalIgnoreCase))
+            && DetectRelationshipType(path) is not null;
+    }
+
+    /// <summary>
     /// Detects the relationship type represented by an Instagram export HTML filename.
     /// Returns null if the file does not match a known relationship list.
     /// </summary>
@@ -247,10 +261,13 @@ public sealed partial class HtmlImportParser : IInstagramImportParser
             return RelationshipType.RemovedSuggestions;
 
         if (name.Contains("unfollowed"))
-            return RelationshipType.RemovedSuggestions;
+            return RelationshipType.RecentlyUnfollowed;
 
-        if (name.Contains("favorited") || name.Contains("favorite"))
-            return RelationshipType.RemovedSuggestions;
+        if (name.Contains("favorite"))
+            return RelationshipType.Favorites;
+
+        if (name.Contains("close_friend"))
+            return RelationshipType.CloseFriends;
 
         return null;
     }
@@ -285,13 +302,13 @@ public sealed partial class HtmlImportParser : IInstagramImportParser
                     continue;
 
                 // Instagram usernames are at most 30 characters and cannot contain certain characters.
-                if (username.Length > 30 || username.Contains("..."))
+                if (username.Length > 30 || username.Contains("...") || IsDeletedAccount(username))
                     continue;
 
                 if (!seen.Add(username))
                     continue;
 
-                var fullName = node.InnerText?.Trim();
+                var fullName = HtmlEntity.DeEntitize(node.InnerText)?.Trim();
                 if (string.Equals(fullName, username, StringComparison.OrdinalIgnoreCase) || string.Equals(fullName, href, StringComparison.OrdinalIgnoreCase))
                     fullName = null;
 
@@ -300,7 +317,8 @@ public sealed partial class HtmlImportParser : IInstagramImportParser
                     Username = username,
                     FullName = string.IsNullOrWhiteSpace(fullName) ? null : fullName,
                     ProfileUrl = href,
-                    RelationshipType = type
+                    RelationshipType = type,
+                    FollowDate = ParseInstagramDate(node.ParentNode?.SelectSingleNode("following-sibling::div[1]")?.InnerText)
                 });
             }
         }
@@ -344,31 +362,46 @@ public sealed partial class HtmlImportParser : IInstagramImportParser
             if (rows is null)
                 continue;
 
+            var values = new List<string>();
+
             foreach (var row in rows)
             {
                 var cells = row.SelectNodes(".//td");
                 if (cells is null || cells.Count < 2)
                     continue;
 
-                var label = cells[0].InnerText?.Trim().ToLowerInvariant();
-                var value = cells[1].InnerText?.Trim();
+                var label = HtmlEntity.DeEntitize(cells[0].InnerText)?.Trim().ToLowerInvariant();
+                var value = HtmlEntity.DeEntitize(cells[1].InnerText)?.Trim();
 
                 if (string.IsNullOrWhiteSpace(value))
                     continue;
 
-                if (label == "username")
+                values.Add(value);
+
+                if (label is "username" or "اسم المستخدم")
                     username = value;
-                else if (label == "name")
+                else if (label is "name" or "الاسم")
                     fullName = value;
                 else if (label is "date" or "follow date" or "requested date" or "following date" or "timestamp")
                     followDate = ParseInstagramDate(value);
             }
 
+            // Exports use the account's language. In every language the username is the last row and the name is right above it.
+            if (username is null && values.Count > 0 && UsernameRegex().IsMatch(values[^1]))
+            {
+                username = values[^1];
+                if (values.Count > 1 && !values[^2].StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                    fullName ??= values[^2];
+            }
+
             if (string.IsNullOrWhiteSpace(username))
                 continue;
 
-            if (username.Length > 30 || username.Contains("..."))
+            if (username.Length > 30 || username.Contains("...") || IsDeletedAccount(username))
                 continue;
+
+            // Newer exports print the date in a footer next to the table instead of inside it.
+            followDate ??= ParseInstagramDate(table.SelectSingleNode("ancestor::div[following-sibling::div[contains(@class,'_a6-o')]][1]/following-sibling::div[contains(@class,'_a6-o')][1]")?.InnerText);
 
             if (!seen.Add(username))
                 continue;
@@ -389,13 +422,54 @@ public sealed partial class HtmlImportParser : IInstagramImportParser
         return relationships;
     }
 
+    // Instagram renames accounts that no longer exist. Nobody can act on them, so they are not people.
+    private static bool IsDeletedAccount(string username) =>
+        username.StartsWith("__deleted__", StringComparison.OrdinalIgnoreCase);
+
+    private static readonly string[] ArabicMonths =
+        ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+
     /// <summary>
-    /// Parses Instagram export date formats like "Mar 23, 2016 7:06 am".
+    /// Turns "‏أغسطس ١٢, ٢٠٢٦ ١١:٣٨ ص‏" into "Aug 12, 2026 11:38 AM". English dates only lose their invisible marks.
+    /// </summary>
+    internal static string ToEnglishDate(string value)
+    {
+        var text = new System.Text.StringBuilder(value.Length);
+        foreach (var c in value)
+        {
+            if (char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format)
+                continue;
+
+            text.Append(c switch
+            {
+                >= '٠' and <= '٩' => (char)('0' + (c - '٠')),
+                '\u00A0' or '\u202F' => ' ',
+                _ => c
+            });
+        }
+
+        var result = text.ToString().Trim();
+        for (var i = 0; i < ArabicMonths.Length; i++)
+        {
+            if (!result.StartsWith(ArabicMonths[i], StringComparison.Ordinal))
+                continue;
+
+            var month = System.Globalization.CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedMonthName(i + 1);
+            return (month + result[ArabicMonths[i].Length..]).Replace(" ص", " AM").Replace(" م", " PM");
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Parses Instagram export date formats like "Mar 23, 2016 7:06 am", in English or Arabic.
     /// </summary>
     private static DateTime? ParseInstagramDate(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
             return null;
+
+        value = ToEnglishDate(HtmlEntity.DeEntitize(value));
 
         var formats = new[]
         {
@@ -424,6 +498,9 @@ public sealed partial class HtmlImportParser : IInstagramImportParser
 
     [GeneratedRegex("(?:https?://(?:www\\.)?instagram\\.com)?/(?:_u/)?([^/\\?\"'\\s<>]+)/?")]
     private static partial Regex InstagramProfileUrlRegex();
+
+    [GeneratedRegex(@"^[A-Za-z0-9._]{1,30}$")]
+    private static partial Regex UsernameRegex();
 
     private static ImportResult BuildResult(
         bool success,

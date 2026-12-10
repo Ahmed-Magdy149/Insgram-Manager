@@ -1,4 +1,4 @@
-@inject NavigationManager NavigationManager
+@inherits NavMenuBase
 
 <nav class="app-nav">
     <NavLink href="" class="app-nav-item" Match="NavLinkMatch.All" @onclick="HandleNavigate">
@@ -6,19 +6,60 @@
         <span>Dashboard</span>
     </NavLink>
 
+    <NavLink href="import" class="app-nav-item" Match="NavLinkMatch.Prefix" @onclick="HandleNavigate">
+        <Icon Type="cloud-download" />
+        <span>Get my data</span>
+    </NavLink>
+
+    <NavLink href="people" class="app-nav-item" Match="NavLinkMatch.All" @onclick="HandleNavigate">
+        <Icon Type="swap" />
+        <span>Compare and remove</span>
+    </NavLink>
+
+    <div class="app-nav-heading">My Instagram data</div>
+
+    @foreach (var group in Groups)
+    {
+        <details class="app-nav-group" open="@IsOpenAtStart(group)" @key="group.Key">
+            <summary class="app-nav-item">
+                <Icon Type="@group.Icon" />
+                <span>@group.Label</span>
+                <Icon Type="right" Class="app-nav-arrow" />
+            </summary>
+            @foreach (var item in group.Items)
+            {
+                <NavLink href="@item.Href" class="app-nav-item app-nav-subitem" Match="NavLinkMatch.All" @onclick="HandleNavigate" @key="item.Href">
+                    <span>@item.Label</span>
+                    <span class="app-nav-count">@item.Count.ToString("N0")</span>
+                </NavLink>
+            }
+            @if (group.Items.Count == 0)
+            {
+                <span class="app-nav-item app-nav-subitem app-nav-item--disabled">Not in your file yet</span>
+            }
+        </details>
+    }
+
+    <NavLink href="data" class="app-nav-item" Match="NavLinkMatch.All" @onclick="HandleNavigate">
+        <Icon Type="folder-open" />
+        <span>Everything in my file</span>
+    </NavLink>
+
+    <div class="app-nav-heading">Tools</div>
+
     <NavLink href="login" class="app-nav-item" Match="NavLinkMatch.Prefix" @onclick="HandleNavigate">
         <Icon Type="login" />
-        <span>Login</span>
+        <span>Instagram login</span>
     </NavLink>
 
-    <NavLink href="import" class="app-nav-item" Match="NavLinkMatch.Prefix" @onclick="HandleNavigate">
-        <Icon Type="download" />
-        <span>Import</span>
+    <NavLink href="automation" class="app-nav-item" Match="NavLinkMatch.Prefix" @onclick="HandleNavigate">
+        <Icon Type="thunderbolt" />
+        <span>Automation</span>
     </NavLink>
 
-    <NavLink href="communication" class="app-nav-item" Match="NavLinkMatch.Prefix" @onclick="HandleNavigate">
-        <Icon Type="comment" />
-        <span>Communication</span>
+    <NavLink href="pending-requests" class="app-nav-item" Match="NavLinkMatch.Prefix" @onclick="HandleNavigate">
+        <Icon Type="clock-circle" />
+        <span>Cancel requests</span>
     </NavLink>
 
     <NavLink href="data-explorer" class="app-nav-item" Match="NavLinkMatch.Prefix" @onclick="HandleNavigate">
@@ -26,38 +67,8 @@
         <span>Data Explorer</span>
     </NavLink>
 
-    <NavLink href="pending-requests" class="app-nav-item" Match="NavLinkMatch.Prefix" @onclick="HandleNavigate">
-        <Icon Type="clock-circle" />
-        <span>Pending Requests</span>
+    <NavLink href="communication" class="app-nav-item" Match="NavLinkMatch.Prefix" @onclick="HandleNavigate">
+        <Icon Type="comment" />
+        <span>Communication</span>
     </NavLink>
-
-    <div class="app-nav-item app-nav-item--disabled">
-        <Icon Type="team" />
-        <span>Accounts</span>
-        <Tag Color="default" Class="app-nav-tag">Soon</Tag>
-    </div>
-
-    <NavLink href="automation" class="app-nav-item" Match="NavLinkMatch.Prefix" @onclick="HandleNavigate">
-        <Icon Type="thunderbolt" />
-        <span>Automation</span>
-    </NavLink>
-
-    <div class="app-nav-item app-nav-item--disabled">
-        <Icon Type="setting" />
-        <span>Settings</span>
-        <Tag Color="default" Class="app-nav-tag">Soon</Tag>
-    </div>
 </nav>
-
-@code {
-    [Parameter]
-    public EventCallback OnNavigate { get; set; }
-
-    private async Task HandleNavigate()
-    {
-        if (OnNavigate.HasDelegate)
-        {
-            await OnNavigate.InvokeAsync();
-        }
-    }
-}

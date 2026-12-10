@@ -60,6 +60,8 @@
 
 .dashboard-actions {
     display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     justify-content: center;
     padding: 8px 0;
 }

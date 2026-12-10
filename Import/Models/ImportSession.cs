@@ -37,5 +37,8 @@ public enum ImportSessionStatus
     Processing = 3,
     Completed = 4,
     Failed = 5,
-    Cancelled = 6
+    Cancelled = 6,
+
+    /// <summary>Copying media, history and activity into the local library.</summary>
+    BuildingLibrary = 7
 }

@@ -30,6 +30,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IAutomationProgressService, AutomationProgressService>();
         services.AddSingleton<AutomationService>();
         services.AddSingleton<IAutomationService>(sp => sp.GetRequiredService<AutomationService>());
+        services.AddSingleton<Automation.Instagram.InstagramJobExecutor>();
+        services.AddSingleton<IPeopleService, Services.People.PeopleService>();
 
         // --- Theme ---
         services.AddScoped<IThemeService, ThemeService>();

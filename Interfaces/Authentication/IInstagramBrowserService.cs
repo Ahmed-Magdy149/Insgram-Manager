@@ -12,6 +12,7 @@ public interface IInstagramBrowserService : IAsyncDisposable
     /// <summary>
     /// Launches a persistent Chromium browser context using the given profile directory.
     /// The browser state (cookies, localStorage, sessionStorage) is persisted in the profile directory.
+    /// Only one browser can be open at a time. Throws <see cref="BrowserBusyException"/> when another operation holds it.
     /// </summary>
     Task<IPage> LaunchPersistentContextAsync(string profileDirectory, CancellationToken cancellationToken = default);
 
@@ -44,7 +45,14 @@ public interface IInstagramBrowserService : IAsyncDisposable
     Task<InstagramProfileInfo> GetProfileInfoAsync(IPage page, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Closes the browser context and releases resources.
+    /// Closes the browser that owns the given page. Does nothing when the page is null or its
+    /// browser is already closed, so a caller can never close someone else's browser.
     /// </summary>
-    Task CloseAsync();
+    Task CloseAsync(IPage? page);
 }
+
+/// <summary>
+/// Thrown when the Instagram browser is already being used by another operation.
+/// </summary>
+public sealed class BrowserBusyException()
+    : InvalidOperationException("The Instagram browser is busy. Pause the running job or wait for it to finish.");

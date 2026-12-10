@@ -15,4 +15,15 @@ public sealed class ImportOptions
     public int BatchSize { get; set; } = 100;
 
     public bool SkipDuplicates { get; set; } = true;
+
+    /// <summary>Import new Instagram exports automatically when they finish downloading.</summary>
+    public bool AutoImportEnabled { get; set; } = true;
+
+    /// <summary>Folder to watch. Empty means the current user's Downloads folder.</summary>
+    public string? WatchFolder { get; set; }
+
+    public int WatchIntervalSeconds { get; set; } = 15;
+
+    /// <summary>Folder for the media and history taken from exports. Empty means a private folder in the Windows user profile.</summary>
+    public string? LibraryFolder { get; set; }
 }

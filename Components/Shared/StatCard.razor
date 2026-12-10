@@ -1,4 +1,4 @@
-<div class="stat-card">
+<a class="stat-card" href="@Href">
     <div class="stat-card-icon stat-card-icon--@Color">
         <Icon Type="@Icon" />
     </div>
@@ -6,7 +6,7 @@
         <div class="stat-card-value">@Value</div>
         <div class="stat-card-label">@Label</div>
     </div>
-</div>
+</a>
 
 @code {
     [Parameter]
@@ -20,4 +20,8 @@
 
     [Parameter]
     public string Color { get; set; } = "blue";
+
+    /// <summary>Page to open on click. Without it the card is plain text.</summary>
+    [Parameter]
+    public string? Href { get; set; }
 }

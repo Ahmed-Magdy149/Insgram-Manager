@@ -154,6 +154,8 @@ public class AutomationPageBase : BaseComponent, IAsyncDisposable
             AutomationType.Comment => "Comment",
             AutomationType.PostSchedule => "Post Schedule",
             AutomationType.CancelPendingRequests => "Cancel Pending Requests",
+            AutomationType.ScanProfiles => "Read Bios",
+            AutomationType.RemoveFollower => "Remove Followers",
             _ => type.ToString()
         };
     }

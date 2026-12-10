@@ -17,6 +17,18 @@ public static class ImportExtensions
     /// </summary>
     public static IServiceCollection AddImport(this IServiceCollection services)
     {
+        // --- Backups requested from inside the app ---
+        services.AddOptions<Options.GoogleDriveOptions>().BindConfiguration(Options.GoogleDriveOptions.SectionName);
+        services.AddHttpClient();
+        services.AddSingleton<Automation.Instagram.InstagramExportActions>();
+        services.AddSingleton<IBackupService, Services.Exports.BackupService>();
+        services.AddSingleton<IGoogleDriveService, Services.Exports.GoogleDriveService>();
+        services.AddHostedService<BackgroundJobs.BackupWorker>();
+
+        // --- Media, history and the numbers shown across the app ---
+        services.AddSingleton<IExportLibrary, Services.Exports.ExportLibrary>();
+        services.AddSingleton<IDataOverviewService, Services.Exports.DataOverviewService>();
+
         // --- Import Services ---
         services.AddScoped<IImportService, ImportService>();
 
@@ -25,6 +37,9 @@ public static class ImportExtensions
 
         // --- Import Progress (SignalR) ---
         services.AddSingleton<IImportProgressService, ImportProgressService>();
+
+        // --- Automatic import of new downloads ---
+        services.AddHostedService<BackgroundJobs.ExportFolderWatcher>();
 
         return services;
     }

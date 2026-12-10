@@ -1,0 +1,6 @@
+.data-groups { columns: 300px; column-gap: 16px; }
+.data-group { break-inside: avoid; margin-bottom: 16px; padding: 16px 8px 8px; background: var(--app-card-bg); border: 1px solid var(--app-border); border-radius: 12px; }
+.data-group-title { margin: 0 8px 8px; font-size: 16px; font-weight: 600; color: var(--app-text); }
+.data-group-item { display: flex; justify-content: space-between; gap: 12px; padding: 6px 8px; color: var(--app-text); border-radius: 6px; }
+.data-group-item:hover, .data-group-item:focus-visible { background: var(--app-bg); color: #1677ff; }
+.data-group-item strong { font-variant-numeric: tabular-nums; }

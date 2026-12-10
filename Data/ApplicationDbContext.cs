@@ -24,6 +24,12 @@ public class ApplicationDbContext : DbContext
 
     public DbSet<AutomationJob> AutomationJobs => Set<AutomationJob>();
 
+    public DbSet<AutomationJobItem> AutomationJobItems => Set<AutomationJobItem>();
+
+    public DbSet<PeopleCategory> PeopleCategories => Set<PeopleCategory>();
+
+    public DbSet<BackupRequest> BackupRequests => Set<BackupRequest>();
+
     public DbSet<InstagramSession> InstagramSessions => Set<InstagramSession>();
 
     public DbSet<InstagramInteraction> InstagramInteractions => Set<InstagramInteraction>();
@@ -70,6 +76,7 @@ public class ApplicationDbContext : DbContext
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
             entity.Property(e => e.UpdatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
             entity.HasIndex(e => e.IsCancelled);
+            entity.HasQueryFilter(e => e.RemovedAt == null);
         });
 
         modelBuilder.Entity<ImportRecord>(entity =>
@@ -93,6 +100,36 @@ public class ApplicationDbContext : DbContext
             entity.Property(e => e.ParametersJson).HasMaxLength(8192);
             entity.Property(e => e.ErrorMessage).HasMaxLength(4096);
             entity.Property(e => e.ResultMessage).HasMaxLength(2048);
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+            entity.Property(e => e.UpdatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+        });
+
+        modelBuilder.Entity<AutomationJobItem>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.JobId, e.Status });
+            entity.Property(e => e.JobId).IsRequired().HasMaxLength(64);
+            entity.Property(e => e.Username).IsRequired().HasMaxLength(256);
+            entity.Property(e => e.Note).HasMaxLength(1024);
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+            entity.Property(e => e.UpdatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+        });
+
+        modelBuilder.Entity<PeopleCategory>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Name).IsRequired().HasMaxLength(128);
+            entity.Property(e => e.Keywords).HasMaxLength(2048);
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+            entity.Property(e => e.UpdatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+        });
+
+        modelBuilder.Entity<BackupRequest>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => e.Status);
+            entity.Property(e => e.AccountKey).IsRequired().HasMaxLength(128);
+            entity.Property(e => e.FileName).HasMaxLength(512);
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
             entity.Property(e => e.UpdatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
         });

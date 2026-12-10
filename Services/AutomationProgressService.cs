@@ -13,13 +13,16 @@ namespace Insgram_Manager.Services;
 public sealed class AutomationProgressService : IAutomationProgressService
 {
     private readonly IHubContext<NotificationHub> _hubContext;
+    private readonly IDataOverviewService _overview;
     private readonly ILogger<AutomationProgressService> _logger;
 
     public AutomationProgressService(
         IHubContext<NotificationHub> hubContext,
+        IDataOverviewService overview,
         ILogger<AutomationProgressService> logger)
     {
         _hubContext = hubContext;
+        _overview = overview;
         _logger = logger;
     }
 
@@ -38,6 +41,7 @@ public sealed class AutomationProgressService : IAutomationProgressService
     public async Task NotifyJobCompletedAsync(string jobId, AutomationType type, string? resultMessage)
     {
         _logger.LogInformation("Automation job completed: {JobId} — {Type} — {Message}", jobId, type, resultMessage);
+        _overview.Invalidate();
         await _hubContext.Clients.All.SendAsync("AutomationJobCompleted", new
         {
             JobId = jobId,
@@ -49,6 +53,7 @@ public sealed class AutomationProgressService : IAutomationProgressService
     public async Task NotifyJobFailedAsync(string jobId, AutomationType type, string errorMessage)
     {
         _logger.LogError("Automation job failed: {JobId} — {Type} — {Error}", jobId, type, errorMessage);
+        _overview.Invalidate();
         await _hubContext.Clients.All.SendAsync("AutomationJobFailed", new
         {
             JobId = jobId,
@@ -60,12 +65,14 @@ public sealed class AutomationProgressService : IAutomationProgressService
     public async Task NotifyJobCancelledAsync(string jobId)
     {
         _logger.LogInformation("Automation job cancelled: {JobId}", jobId);
+        _overview.Invalidate();
         await _hubContext.Clients.All.SendAsync("AutomationJobCancelled", new { JobId = jobId });
     }
 
     public async Task NotifyJobPausedAsync(string jobId)
     {
         _logger.LogInformation("Automation job paused: {JobId}", jobId);
+        _overview.Invalidate();
         await _hubContext.Clients.All.SendAsync("AutomationJobPaused", new { JobId = jobId });
     }
 
@@ -85,4 +92,7 @@ public sealed class AutomationProgressService : IAutomationProgressService
             MaxRetries = maxRetries
         });
     }
+
+    public Task NotifyJobProgressAsync(string jobId) =>
+        _hubContext.Clients.All.SendAsync("AutomationJobProgress", new { JobId = jobId });
 }
