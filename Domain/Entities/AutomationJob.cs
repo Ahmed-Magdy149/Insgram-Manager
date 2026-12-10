@@ -32,6 +32,12 @@ public class AutomationJob : BaseEntity
 
     public string? ResultMessage { get; set; }
 
+    /// <summary>The Instagram account the people were picked for. The job never runs with another account.</summary>
+    public string? AccountKey { get; set; }
+
+    /// <summary>Set when the job paused itself and continues without the user. Null means it waits for Resume.</summary>
+    public DateTime? ResumeAt { get; set; }
+
     /// <summary>
     /// Serializes parameters dictionary to JSON for storage.
     /// </summary>

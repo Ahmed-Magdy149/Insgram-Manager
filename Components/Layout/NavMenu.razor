@@ -20,23 +20,25 @@
 
     @foreach (var group in Groups)
     {
-        <details class="app-nav-group" open="@IsOpenAtStart(group)" @key="group.Key">
-            <summary class="app-nav-item">
+        <details class="app-nav-group" open="@IsOpen(group)" @key="group.Key">
+            <summary class="app-nav-item app-nav-summary">
                 <Icon Type="@group.Icon" />
                 <span>@group.Label</span>
                 <Icon Type="right" Class="app-nav-arrow" />
             </summary>
-            @foreach (var item in group.Items)
-            {
-                <NavLink href="@item.Href" class="app-nav-item app-nav-subitem" Match="NavLinkMatch.All" @onclick="HandleNavigate" @key="item.Href">
-                    <span>@item.Label</span>
-                    <span class="app-nav-count">@item.Count.ToString("N0")</span>
-                </NavLink>
-            }
-            @if (group.Items.Count == 0)
-            {
-                <span class="app-nav-item app-nav-subitem app-nav-item--disabled">Not in your file yet</span>
-            }
+            <div class="app-nav-children">
+                @foreach (var item in group.Items)
+                {
+                    <NavLink href="@item.Href" class="app-nav-item app-nav-subitem" Match="NavLinkMatch.All" @onclick="HandleNavigate" @key="item.Href">
+                        <span>@item.Label</span>
+                        <span class="app-nav-count">@item.Count.ToString("N0")</span>
+                    </NavLink>
+                }
+                @if (group.Items.Count == 0)
+                {
+                    <span class="app-nav-empty">Not in your file yet</span>
+                }
+            </div>
         </details>
     }
 

@@ -1,0 +1,9 @@
+.job-counts { display: flex; flex-wrap: wrap; gap: 4px 20px; font-variant-numeric: tabular-nums; }
+
+.limit { gap: 12px; padding: 12px 20px; }
+.limit summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; cursor: pointer; list-style: none; }
+.limit summary::-webkit-details-marker { display: none; }
+.limit[open] summary { margin-bottom: 12px; }
+.limit-change { color: var(--app-link); font-weight: 500; }
+.limit-input { width: 120px; }
+.limit p { margin-top: 10px; max-width: 80ch; }

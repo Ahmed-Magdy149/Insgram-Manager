@@ -8,13 +8,12 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    margin-left: 240px;
-    transition: margin-left 0.25s ease;
+    margin-left: var(--app-sidebar-width);
 }
 
 .app-content {
     flex: 1;
-    padding: 24px;
+    padding: 28px 32px 48px;
 }
 
 #blazor-error-ui {
@@ -44,6 +43,6 @@
     }
 
     .app-content {
-        padding: 16px;
+        padding: 20px 16px 40px;
     }
 }

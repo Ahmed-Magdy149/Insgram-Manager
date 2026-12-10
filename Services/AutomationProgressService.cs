@@ -16,6 +16,8 @@ public sealed class AutomationProgressService : IAutomationProgressService
     private readonly IDataOverviewService _overview;
     private readonly ILogger<AutomationProgressService> _logger;
 
+    public event Action? JobsChanged;
+
     public AutomationProgressService(
         IHubContext<NotificationHub> hubContext,
         IDataOverviewService overview,
@@ -29,20 +31,20 @@ public sealed class AutomationProgressService : IAutomationProgressService
     public async Task NotifyJobQueuedAsync(string jobId, AutomationType type)
     {
         _logger.LogInformation("Automation job queued: {JobId} — {Type}", jobId, type);
-        await _hubContext.Clients.All.SendAsync("AutomationJobQueued", new { JobId = jobId, Type = type.ToString() });
+        await SendAsync("AutomationJobQueued", new { JobId = jobId, Type = type.ToString() });
     }
 
     public async Task NotifyJobStartedAsync(string jobId, AutomationType type)
     {
         _logger.LogInformation("Automation job started: {JobId} — {Type}", jobId, type);
-        await _hubContext.Clients.All.SendAsync("AutomationJobStarted", new { JobId = jobId, Type = type.ToString() });
+        await SendAsync("AutomationJobStarted", new { JobId = jobId, Type = type.ToString() });
     }
 
     public async Task NotifyJobCompletedAsync(string jobId, AutomationType type, string? resultMessage)
     {
         _logger.LogInformation("Automation job completed: {JobId} — {Type} — {Message}", jobId, type, resultMessage);
         _overview.Invalidate();
-        await _hubContext.Clients.All.SendAsync("AutomationJobCompleted", new
+        await SendAsync("AutomationJobCompleted", new
         {
             JobId = jobId,
             Type = type.ToString(),
@@ -54,7 +56,7 @@ public sealed class AutomationProgressService : IAutomationProgressService
     {
         _logger.LogError("Automation job failed: {JobId} — {Type} — {Error}", jobId, type, errorMessage);
         _overview.Invalidate();
-        await _hubContext.Clients.All.SendAsync("AutomationJobFailed", new
+        await SendAsync("AutomationJobFailed", new
         {
             JobId = jobId,
             Type = type.ToString(),
@@ -66,26 +68,26 @@ public sealed class AutomationProgressService : IAutomationProgressService
     {
         _logger.LogInformation("Automation job cancelled: {JobId}", jobId);
         _overview.Invalidate();
-        await _hubContext.Clients.All.SendAsync("AutomationJobCancelled", new { JobId = jobId });
+        await SendAsync("AutomationJobCancelled", new { JobId = jobId });
     }
 
-    public async Task NotifyJobPausedAsync(string jobId)
+    public async Task NotifyJobPausedAsync(string jobId, string? message = null)
     {
-        _logger.LogInformation("Automation job paused: {JobId}", jobId);
+        _logger.LogInformation("Automation job paused: {JobId} — {Message}", jobId, message);
         _overview.Invalidate();
-        await _hubContext.Clients.All.SendAsync("AutomationJobPaused", new { JobId = jobId });
+        await SendAsync("AutomationJobPaused", new { JobId = jobId, Message = message });
     }
 
     public async Task NotifyJobResumedAsync(string jobId)
     {
         _logger.LogInformation("Automation job resumed: {JobId}", jobId);
-        await _hubContext.Clients.All.SendAsync("AutomationJobResumed", new { JobId = jobId });
+        await SendAsync("AutomationJobResumed", new { JobId = jobId });
     }
 
     public async Task NotifyJobRetryingAsync(string jobId, int retryCount, int maxRetries)
     {
         _logger.LogWarning("Automation job retrying: {JobId} — Attempt {RetryCount}/{MaxRetries}", jobId, retryCount, maxRetries);
-        await _hubContext.Clients.All.SendAsync("AutomationJobRetrying", new
+        await SendAsync("AutomationJobRetrying", new
         {
             JobId = jobId,
             RetryCount = retryCount,
@@ -94,5 +96,11 @@ public sealed class AutomationProgressService : IAutomationProgressService
     }
 
     public Task NotifyJobProgressAsync(string jobId) =>
-        _hubContext.Clients.All.SendAsync("AutomationJobProgress", new { JobId = jobId });
+        SendAsync("AutomationJobProgress", new { JobId = jobId });
+
+    private Task SendAsync(string name, object payload)
+    {
+        JobsChanged?.Invoke();
+        return _hubContext.Clients.All.SendAsync(name, payload);
+    }
 }

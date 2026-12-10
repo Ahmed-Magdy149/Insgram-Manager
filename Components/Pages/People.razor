@@ -1,41 +1,22 @@
 @page "/people"
 @page "/people/{List}"
+@page "/pending-requests"
 @layout MainLayout
 @inherits PeoplePageBase
 
 <PageTitle>People &middot; Insgram Manager</PageTitle>
 
-<div class="people-page">
-    <h1 class="people-title">@PeopleLists.Get(Segment).Label</h1>
-    <p class="people-subtitle">Compare who follows whom, search and group people, then act on the ones you pick.</p>
+<div class="page">
+    <header class="page-header">
+        <div>
+            <h1 class="page-title">@PeopleLists.Get(Segment).Label</h1>
+            <p class="page-subtitle">Compare who follows whom, search and group people, then act on the ones you pick.</p>
+        </div>
+    </header>
 
-    @foreach (var job in Jobs.Where(j => j.IsActive))
-    {
-        <Card @key="job.Job.JobId">
-            <div class="people-row">
-                <strong>@GetActionLabel(job.Job.Type)</strong>
-                <Tag Color="@GetJobColor(job.Job.Status)">@job.Job.Status</Tag>
-                <span>@job.Processed of @job.Total &middot; @job.Count(JobItemStatus.Done) done, @job.Count(JobItemStatus.Failed) failed</span>
-                <span class="people-spacer"></span>
-                @if (job.Job.Status == JobStatus.Paused)
-                {
-                    <Button Type="@ButtonType.Primary" OnClick="() => ResumeAsync(job.Job.JobId)">Resume</Button>
-                }
-                else
-                {
-                    <Button OnClick="() => PauseAsync(job.Job.JobId)">Pause</Button>
-                }
-                <Button Danger OnClick="() => StopAsync(job.Job.JobId)">Stop</Button>
-            </div>
-            <Progress Percent="@job.Percentage" ShowInfo="false" />
-            @if (job.Job.Status == JobStatus.Paused && job.Job.ErrorMessage is not null)
-            {
-                <Alert Type="@AlertType.Warning" Message="@job.Job.ErrorMessage" ShowIcon />
-            }
-        </Card>
-    }
+    <JobsPanel />
 
-    <Card>
+    <section class="panel">
         <div class="people-segments">
             @foreach (var list in Segments)
             {
@@ -47,44 +28,44 @@
             }
         </div>
 
-        <div class="people-row">
-            <input class="people-input people-search" type="search" dir="auto" aria-label="Search people"
-                   placeholder="Search name, username or bio. Separate several with commas"
+        <div class="row">
+            <input class="field people-search" type="search" dir="auto" aria-label="Search people"
+                   placeholder="Search names or bios, separated by commas"
                    @bind="Search" @bind:event="oninput" @bind:after="OnFilterChanged" />
-            <select class="people-input" aria-label="Category" @bind="Category" @bind:after="OnFilterChanged">
+            <select class="field" aria-label="Category" @bind="Category" @bind:after="OnFilterChanged">
                 <option value="">All categories</option>
                 @foreach (var category in Categories)
                 {
                     <option value="@category.Name">@category.Name</option>
                 }
             </select>
-            <input class="people-input people-age" type="number" min="13" max="99" placeholder="Age from" aria-label="Minimum age"
+            <input class="field people-age" type="number" min="13" max="99" placeholder="Age from" aria-label="Minimum age"
                    @bind="MinAge" @bind:after="OnFilterChanged" />
-            <input class="people-input people-age" type="number" min="13" max="99" placeholder="Age to" aria-label="Maximum age"
+            <input class="field people-age" type="number" min="13" max="99" placeholder="Age to" aria-label="Maximum age"
                    @bind="MaxAge" @bind:after="OnFilterChanged" />
             <Button OnClick="ClearFilters">Clear</Button>
             <Button OnClick="() => ShowCategories = true">Categories</Button>
-            <Button OnClick="ExportPeopleAsync" Disabled="@(Visible.Count == 0)">Export CSV</Button>
+            <Button OnClick="ExportPeopleAsync" Disabled="@(Visible.Count == 0)" Icon="download">Export CSV</Button>
         </div>
 
-        <p class="people-note">
+        <p class="note">
             Instagram's export does not include bios. Pick people and use "Read bios" to search by job or age (@ScannedCount.ToString("N0") read so far).
             An age appears only when the person wrote it in their bio.
         </p>
 
-        <div class="people-row people-actions">
+        <div class="row people-actions">
             <label>
                 <input type="checkbox" checked="@AllVisibleSelected" disabled="@(Visible.Count == 0)"
                        @onchange="e => ToggleAllVisible(e.Value is true)" />
                 Select all @Visible.Count.ToString("N0")
             </label>
             <strong>@Selected.Count.ToString("N0") selected</strong>
-            <span class="people-spacer"></span>
+            <span class="spacer"></span>
             @foreach (var type in Actions)
             {
                 var count = CountTargets(type);
                 <Button Danger="@(type != AutomationType.ScanProfiles)" Disabled="@(count == 0)" OnClick="() => AskToRun(type)">
-                    @GetActionLabel(type) (@count.ToString("N0"))
+                    @JobText.Action(type) (@count.ToString("N0"))
                 </Button>
             }
         </div>
@@ -152,27 +133,28 @@
                 }
             </ActionColumn>
         </Table>
-    </Card>
+    </section>
 
     @if (Jobs.Any(j => !j.IsActive))
     {
-        <Card Title="@("Reports")">
+        <section class="panel">
+            <h2 class="panel-title">Reports</h2>
             @foreach (var job in Jobs.Where(j => !j.IsActive))
             {
-                <div class="people-row people-report" @key="job.Job.JobId">
-                    <strong>@GetActionLabel(job.Job.Type)</strong>
-                    <Tag Color="@GetJobColor(job.Job.Status)">@job.Job.Status</Tag>
+                <div class="row people-report" @key="job.Job.JobId">
+                    <strong>@JobText.Action(job.Job.Type)</strong>
+                    <Tag Color="@JobText.Color(job.Job)">@JobText.Status(job.Job)</Tag>
                     <span>@job.Job.QueuedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
                     <span>@job.Count(JobItemStatus.Done) of @job.Total done</span>
-                    <span class="people-spacer"></span>
+                    <span class="spacer"></span>
                     <Button OnClick="() => OpenReportAsync(job)">Open report</Button>
                 </div>
             }
-        </Card>
+        </section>
     }
 </div>
 
-<Modal Title="@(PendingAction is { } action ? $"{GetActionLabel(action)}: {PendingTargets.Count:N0} people" : "")"
+<Modal Title="@(PendingAction is { } action ? $"{JobText.Action(action)}: {PendingTargets.Count:N0} people" : "")"
        Visible="@(PendingAction is not null)" OnOk="ConfirmActionAsync" OnCancel="CancelAction"
        OkText="@("Start")" CancelText="@("Back")">
     @if (PendingAction == AutomationType.ScanProfiles)
@@ -182,7 +164,7 @@
     else
     {
         <p>This changes your Instagram account and cannot be undone from here.</p>
-        <p>Doing many of these quickly can get an account limited, so the job pauses at the daily limit and continues when you resume it.</p>
+        <p>Doing many of these quickly can get an account limited, so the job does up to your daily limit, then continues by itself the next day while the app is open.</p>
         @if (PendingFriends.Count > 0)
         {
             <Alert Type="@AlertType.Warning" ShowIcon Message="@($"This list includes {PendingFriends.Count} close friends or favorites: {string.Join(", ", PendingFriends)}")" />
@@ -194,33 +176,33 @@
 <Modal Title="@("Categories")" Visible="@ShowCategories" OnCancel="() => ShowCategories = false" Footer="null">
     @foreach (var category in Categories)
     {
-        <div class="people-row people-report" @key="category.Id">
+        <div class="row people-report" @key="category.Id">
             <strong dir="auto">@category.Name</strong>
             <span dir="auto">@category.Keywords</span>
             @if (category.MinAge is not null || category.MaxAge is not null)
             {
                 <span>Age @(category.MinAge?.ToString() ?? "any") to @(category.MaxAge?.ToString() ?? "any")</span>
             }
-            <span class="people-spacer"></span>
+            <span class="spacer"></span>
             <Button Danger OnClick="() => DeleteCategoryAsync(category)">Delete</Button>
         </div>
     }
     <div class="people-category-form">
-        <input class="people-input" dir="auto" placeholder="Name, for example Software" aria-label="Category name" @bind="NewCategory.Name" />
-        <input class="people-input" dir="auto" placeholder="Words: software, developer, مبرمج" aria-label="Category words" @bind="NewCategory.Keywords" />
-        <input class="people-input" type="number" min="13" max="99" placeholder="Age from" aria-label="Category minimum age" @bind="NewCategory.MinAge" />
-        <input class="people-input" type="number" min="13" max="99" placeholder="Age to" aria-label="Category maximum age" @bind="NewCategory.MaxAge" />
+        <input class="field" dir="auto" placeholder="Name, for example Software" aria-label="Category name" @bind="NewCategory.Name" />
+        <input class="field" dir="auto" placeholder="Words: software, developer, مبرمج" aria-label="Category words" @bind="NewCategory.Keywords" />
+        <input class="field" type="number" min="13" max="99" placeholder="Age from" aria-label="Category minimum age" @bind="NewCategory.MinAge" />
+        <input class="field" type="number" min="13" max="99" placeholder="Age to" aria-label="Category maximum age" @bind="NewCategory.MaxAge" />
         <Button Type="@ButtonType.Primary" OnClick="AddCategoryAsync">Add category</Button>
     </div>
 </Modal>
 
-<Modal Title="@(Report is null ? "" : $"{GetActionLabel(Report.Job.Type)} report")" Visible="@(Report is not null)"
+<Modal Title="@(Report is null ? "" : $"{JobText.Action(Report.Job.Type)} report")" Visible="@(Report is not null)"
        OnCancel="CloseReport" Footer="null" Width="720">
     @if (Report is not null)
     {
-        <div class="people-row">
+        <div class="row">
             <span>@Report.Job.ResultMessage @Report.Job.ErrorMessage</span>
-            <span class="people-spacer"></span>
+            <span class="spacer"></span>
             @if (Report.Count(JobItemStatus.Failed) > 0)
             {
                 <Button OnClick="RetryFailedAsync">Retry failed</Button>

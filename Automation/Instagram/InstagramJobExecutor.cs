@@ -5,6 +5,7 @@ using Insgram_Manager.Domain.Enums;
 using Insgram_Manager.Interfaces;
 using Insgram_Manager.Interfaces.Authentication;
 using Insgram_Manager.Options;
+using Insgram_Manager.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.Playwright;
@@ -13,8 +14,9 @@ namespace Insgram_Manager.Automation.Instagram;
 
 /// <summary>
 /// How a job run ended. A null status means the user paused or cancelled it, so its status must not be overwritten.
+/// A paused job with a ResumeAt continues by itself at that time.
 /// </summary>
-public sealed record JobRunResult(JobStatus? Status, string? Message);
+public sealed record JobRunResult(JobStatus? Status, string? Message, DateTime? ResumeAt = null);
 
 /// <summary>
 /// Runs a job that targets a list of people, one person at a time in the signed-in browser.
@@ -27,6 +29,7 @@ public sealed partial class InstagramJobExecutor(
     IInstagramBrowserService browserService,
     InstagramProfileActions actions,
     IAutomationProgressService progressService,
+    IDailyLimitService limits,
     IOptions<AutomationOptions> automationOptions,
     IOptions<BrowserAuthOptions> browserOptions,
     ILogger<InstagramJobExecutor> logger)
@@ -34,32 +37,48 @@ public sealed partial class InstagramJobExecutor(
     /// <summary>Marks account rows whose bio was read from Instagram.</summary>
     public const string ScanSessionId = "profile-scan";
 
-    private static readonly AutomationType[] RemovalTypes =
-        [AutomationType.Unfollow, AutomationType.CancelPendingRequests, AutomationType.RemoveFollower];
+    private static readonly TimeSpan RetryLater = TimeSpan.FromMinutes(10);
 
     private readonly AutomationOptions _options = automationOptions.Value;
 
-    public static bool Supports(AutomationType type) => type == AutomationType.ScanProfiles || RemovalTypes.Contains(type);
+    public static bool Supports(AutomationType type) => type == AutomationType.ScanProfiles || DailyLimitService.RemovalTypes.Contains(type);
 
     public async Task<JobRunResult> RunAsync(string jobId, AutomationType type, CancellationToken cancellationToken)
     {
         if (!await HasItemsAsync(jobId, cancellationToken))
             return new JobRunResult(JobStatus.Failed, "No people were selected. Start this job from the People page.");
 
-        var accountKey = await GetAccountKeyAsync(cancellationToken);
-        var profileDirectory = accountKey is null ? null : profileService.GetProfileDirectory(accountKey);
-        if (accountKey is null || profileDirectory is null)
+        var accountKey = await GetAccountKeyAsync(jobId, cancellationToken);
+        if (accountKey is null)
             return new JobRunResult(JobStatus.Paused, "Log in to Instagram first, then resume.");
+
+        if (profileService.GetProfileDirectory(accountKey) is not { } profileDirectory)
+            return new JobRunResult(JobStatus.Paused, $"This job belongs to {accountKey}. Log in with that account, then resume.");
+
+        if (await CheckDailyLimitAsync(jobId, accountKey, type, cancellationToken) is { } limitReached)
+            return limitReached;
 
         IPage? page = null;
         try
         {
             page = await browserService.LaunchPersistentContextAsync(profileDirectory, cancellationToken);
             await page.RouteAsync("**/*", SkipMediaAsync);
-            await page.GotoAsync(browserOptions.Value.BaseUrl, new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+
+            try
+            {
+                await page.GotoAsync(browserOptions.Value.BaseUrl, new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            }
+            catch (Exception ex) when (ex is PlaywrightException or TimeoutException)
+            {
+                logger.LogWarning(ex, "Could not open Instagram for job {JobId}", jobId);
+                return new JobRunResult(JobStatus.Paused, "Instagram did not open. Check the internet connection.", DateTime.UtcNow + RetryLater);
+            }
 
             if (!await browserService.IsLoggedInAsync(page, cancellationToken))
                 return new JobRunResult(JobStatus.Paused, "The Instagram session ended. Log in again, then resume.");
+
+            if (await IsOtherAccountAsync(page, accountKey, cancellationToken))
+                return new JobRunResult(JobStatus.Paused, $"This job belongs to {accountKey}, but the browser is signed in to another account. Log in with {accountKey} again, then resume.");
 
             if (type == AutomationType.RemoveFollower)
             {
@@ -70,11 +89,11 @@ public sealed partial class InstagramJobExecutor(
                     return new JobRunResult(JobStatus.Paused, notOpened.Note);
             }
 
-            return await ProcessItemsAsync(page, jobId, type, cancellationToken);
+            return await ProcessItemsAsync(page, jobId, accountKey, type, cancellationToken);
         }
         catch (BrowserBusyException ex)
         {
-            return new JobRunResult(JobStatus.Paused, ex.Message);
+            return new JobRunResult(JobStatus.Paused, ex.Message, DateTime.UtcNow + RetryLater);
         }
         finally
         {
@@ -82,7 +101,8 @@ public sealed partial class InstagramJobExecutor(
         }
     }
 
-    private async Task<JobRunResult> ProcessItemsAsync(IPage page, string jobId, AutomationType type, CancellationToken cancellationToken)
+    private async Task<JobRunResult> ProcessItemsAsync(
+        IPage page, string jobId, string accountKey, AutomationType type, CancellationToken cancellationToken)
     {
         var failuresInARow = 0;
 
@@ -106,8 +126,8 @@ public sealed partial class InstagramJobExecutor(
             if (item is null)
                 return new JobRunResult(JobStatus.Completed, await SummarizeAsync(context, jobId, cancellationToken));
 
-            if (await IsDailyLimitReachedAsync(context, type, cancellationToken))
-                return new JobRunResult(JobStatus.Paused, "The daily limit was reached. Resume tomorrow; the job continues where it stopped.");
+            if (await CheckDailyLimitAsync(jobId, accountKey, type, cancellationToken) is { } limitReached)
+                return limitReached;
 
             var result = await ProcessItemAsync(context, page, item.Username, type, cancellationToken);
 
@@ -211,18 +231,21 @@ public sealed partial class InstagramJobExecutor(
         account.UpdatedAt = DateTime.UtcNow;
     }
 
-    private async Task<bool> IsDailyLimitReachedAsync(ApplicationDbContext context, AutomationType type, CancellationToken cancellationToken)
+    /// <summary>Returns how to pause when the account used up its limit, otherwise null.</summary>
+    private async Task<JobRunResult?> CheckDailyLimitAsync(string jobId, string accountKey, AutomationType type, CancellationToken cancellationToken)
     {
-        var isScan = type == AutomationType.ScanProfiles;
-        AutomationType[] types = isScan ? [AutomationType.ScanProfiles] : RemovalTypes;
-        var since = DateTime.UtcNow.AddDays(-1);
+        var usage = await limits.GetUsageAsync(accountKey, type, cancellationToken);
+        if (!usage.IsReached)
+            return null;
 
-        var done = await context.AutomationJobItems
-            .Where(i => i.Status == JobItemStatus.Done && i.CompletedAt >= since)
-            .Where(i => context.AutomationJobs.Any(j => j.JobId == i.JobId && types.Contains(j.Type)))
-            .CountAsync(cancellationToken);
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var left = await context.AutomationJobItems
+            .CountAsync(i => i.JobId == jobId && i.Status == JobItemStatus.Pending, cancellationToken);
 
-        return done >= (isScan ? _options.MaxProfileScansPerDay : _options.MaxRemovalsPerDay);
+        return new JobRunResult(
+            JobStatus.Paused,
+            $"{usage.Done:N0} done in the last 24 hours, which is your daily limit. {left:N0} left.",
+            usage.NextBatchAt);
     }
 
     private static async Task<string> SummarizeAsync(ApplicationDbContext context, string jobId, CancellationToken cancellationToken)
@@ -244,10 +267,38 @@ public sealed partial class InstagramJobExecutor(
         return await context.AutomationJobItems.AnyAsync(i => i.JobId == jobId, cancellationToken);
     }
 
-    private async Task<string?> GetAccountKeyAsync(CancellationToken cancellationToken)
+    /// <summary>The account the job belongs to. A job created before anyone logged in takes the current account.</summary>
+    private async Task<string?> GetAccountKeyAsync(string jobId, CancellationToken cancellationToken)
     {
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var job = await context.AutomationJobs.FirstAsync(j => j.JobId == jobId, cancellationToken);
+        if (job.AccountKey is not null)
+            return job.AccountKey;
+
         await using var scope = scopeFactory.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<IApplicationSessionService>().GetCurrentAccountKeyAsync(cancellationToken);
+        job.AccountKey = await scope.ServiceProvider.GetRequiredService<IApplicationSessionService>().GetCurrentAccountKeyAsync(cancellationToken);
+        await context.SaveChangesAsync(cancellationToken);
+        return job.AccountKey;
+    }
+
+    /// <summary>
+    /// The user can switch accounts inside the browser window itself. Login stores Instagram's numeric user id
+    /// as the username, so it can be compared with the one in the browser.
+    /// </summary>
+    private async Task<bool> IsOtherAccountAsync(IPage page, string accountKey, CancellationToken cancellationToken)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var expected = await context.InstagramAuthSessions
+            .Where(s => s.AccountKey == accountKey)
+            .Select(s => s.Username)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        // When the id was not found at login, the typed name or phone number was stored instead.
+        if (string.IsNullOrEmpty(expected) || expected == accountKey || !expected.All(char.IsAsciiDigit))
+            return false;
+
+        var cookies = await page.Context.CookiesAsync([browserOptions.Value.BaseUrl]);
+        return cookies.FirstOrDefault(c => c.Name == "ds_user_id") is { } current && current.Value != expected;
     }
 
     /// <summary>People can log in with an email or phone number, but the followers list is under the username.</summary>

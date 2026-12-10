@@ -42,7 +42,6 @@ public class PeoplePageBase : BaseComponent, IAsyncDisposable
 
     private IReadOnlyList<Person> _people = [];
     private HubConnection? _hubConnection;
-    private DateTime _lastJobRefresh = DateTime.MinValue;
 
     protected List<Person> Visible { get; private set; } = [];
     protected Dictionary<PeopleSegment, int> SegmentCounts { get; private set; } = [];
@@ -86,7 +85,13 @@ public class PeoplePageBase : BaseComponent, IAsyncDisposable
         OnFilterChanged();
     }
 
-    private PeopleSegment GetRequestedSegment() => PeopleLists.FindBySlug(List)?.Segment ?? PeopleSegment.NotFollowingBack;
+    private PeopleSegment GetRequestedSegment()
+    {
+        if (NavigationManager.ToBaseRelativePath(NavigationManager.Uri).StartsWith("pending-requests", StringComparison.OrdinalIgnoreCase))
+            return PeopleSegment.PendingRequests;
+
+        return PeopleLists.FindBySlug(List)?.Segment ?? PeopleSegment.NotFollowingBack;
+    }
 
     protected async Task ReloadAsync()
     {
@@ -205,27 +210,17 @@ public class PeoplePageBase : BaseComponent, IAsyncDisposable
         try
         {
             await AutomationService.EnqueuePeopleJobAsync(type, usernames);
-            MessageService.Success($"Started: {GetActionLabel(type)} for {usernames.Count} people.");
+            MessageService.Success($"Started: {JobText.Action(type)} for {usernames.Count} people.");
             Jobs = await AutomationService.GetPeopleJobsAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            MessageService.Warning(ex.Message);
         }
         catch (Exception ex)
         {
             await HandleErrorAsync("Could not start the job.", ex);
         }
-    }
-
-    protected Task PauseAsync(string jobId) => ChangeJobAsync(AutomationService.PauseJobAsync(jobId));
-
-    protected Task ResumeAsync(string jobId) => ChangeJobAsync(AutomationService.ResumeJobAsync(jobId));
-
-    protected Task StopAsync(string jobId) => ChangeJobAsync(AutomationService.CancelJobAsync(jobId));
-
-    private async Task ChangeJobAsync(Task<bool> change)
-    {
-        if (!await change)
-            MessageService.Warning("The job had already changed, so the list was refreshed.");
-
-        Jobs = await AutomationService.GetPeopleJobsAsync();
     }
 
     protected async Task OpenReportAsync(PeopleJobDto job)
@@ -302,15 +297,6 @@ public class PeoplePageBase : BaseComponent, IAsyncDisposable
         return $"\"{text.Replace("\"", "\"\"")}\"";
     }
 
-    protected static string GetActionLabel(AutomationType type) => type switch
-    {
-        AutomationType.Unfollow => "Unfollow",
-        AutomationType.CancelPendingRequests => "Cancel requests",
-        AutomationType.RemoveFollower => "Remove followers",
-        AutomationType.ScanProfiles => "Read bios",
-        _ => type.ToString()
-    };
-
     protected static string GetItemColor(JobItemStatus status) => status switch
     {
         JobItemStatus.Done => "green",
@@ -319,23 +305,12 @@ public class PeoplePageBase : BaseComponent, IAsyncDisposable
         _ => "default"
     };
 
-    protected static string GetJobColor(JobStatus status) => status switch
-    {
-        JobStatus.Completed => "green",
-        JobStatus.Failed => "red",
-        JobStatus.Paused => "orange",
-        JobStatus.Cancelled => "default",
-        _ => "blue"
-    };
-
     private async Task ConnectAsync()
     {
         _hubConnection = new HubConnectionBuilder()
             .WithUrl(NavigationManager.ToAbsoluteUri("/hubs/notifications"))
             .WithAutomaticReconnect()
             .Build();
-
-        _hubConnection.On<object>("AutomationJobProgress", _ => RefreshJobsAsync());
 
         foreach (var name in ReloadEvents)
         {
@@ -355,16 +330,6 @@ public class PeoplePageBase : BaseComponent, IAsyncDisposable
             LogService.LogWarning("Live updates are unavailable on the People page: {Message}", ex.Message);
         }
     }
-
-    private Task RefreshJobsAsync() => InvokeAsync(async () =>
-    {
-        if (DateTime.UtcNow - _lastJobRefresh < TimeSpan.FromSeconds(1))
-            return;
-
-        _lastJobRefresh = DateTime.UtcNow;
-        Jobs = await AutomationService.GetPeopleJobsAsync();
-        StateHasChanged();
-    });
 
     public async ValueTask DisposeAsync()
     {

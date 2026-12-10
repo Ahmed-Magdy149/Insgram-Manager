@@ -4,13 +4,13 @@
 
 <PageTitle>Dashboard &middot; Insgram Manager</PageTitle>
 
-<div class="dashboard">
-    <div class="dashboard-header">
+<div class="page">
+    <header class="page-header">
         <div>
-            <h1 class="dashboard-title">Dashboard</h1>
+            <h1 class="page-title">Dashboard</h1>
             @if (LastImport is not null)
             {
-                <p class="dashboard-subtitle">
+                <p class="page-subtitle">
                     From @LastImport.FileName, added on @LastImport.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
                 </p>
             }
@@ -19,24 +19,24 @@
         {
             <a class="ant-btn" href="import">Add a newer file</a>
         }
-    </div>
+    </header>
 
     @if (Overview is { HasData: false })
     {
-        <Card>
-            <div class="dashboard-empty">
-                <Icon Type="inbox" Class="dashboard-empty-icon" />
+        <section class="panel">
+            <div class="empty">
+                <Icon Type="inbox" />
                 <strong>Your dashboard is empty because the app does not have your Instagram file yet.</strong>
-                <div class="dashboard-actions">
+                <div class="row">
                     <a class="ant-btn ant-btn-primary" href="import">I have the file, add it</a>
                     <a class="ant-btn" href="import?backup=open">Get it from Instagram</a>
                 </div>
             </div>
-        </Card>
+        </section>
     }
     else if (Overview is not null)
     {
-        <div class="dashboard-stats">
+        <div class="stats">
             @foreach (var (segment, icon, color) in Cards)
             {
                 var list = PeopleLists.Get(segment);
@@ -44,10 +44,11 @@
             }
         </div>
 
-        <DataGroups Groups="Overview.Groups" />
+        <DataGroups Groups="OtherGroups" MaxItems="5" />
 
-        <Card Title="Files you added">
-            <Table TItem="ImportHistoryItem" DataSource="@ImportHistory" RowKey="x => x.SessionId" HidePagination>
+        <section class="panel">
+            <h2 class="panel-title">Files you added</h2>
+            <Table TItem="ImportHistoryItem" DataSource="@ImportHistory" RowKey="x => x.SessionId" HidePagination ScrollX="560">
                 <PropertyColumn Property="x => x.FileName" Title="File" />
                 <PropertyColumn Property="x => x.Status" Title="Result">
                     <Tag Color="@GetStatusColor(context.Status)">@GetStatusLabel(context.Status)</Tag>
@@ -57,6 +58,6 @@
                     @context.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
                 </PropertyColumn>
             </Table>
-        </Card>
+        </section>
     }
 </div>

@@ -68,6 +68,10 @@ public static class DbInitializer
             await ExecuteNonQueryAsync(connection, "CREATE INDEX IF NOT EXISTS \"IX_AutomationJobs_JobId\" ON \"AutomationJobs\" (\"JobId\");");
             await ExecuteNonQueryAsync(connection, "CREATE INDEX IF NOT EXISTS \"IX_AutomationJobs_Status\" ON \"AutomationJobs\" (\"Status\");");
 
+            await TryAddColumnAsync(connection, "AutomationJobs", "AccountKey", "TEXT NULL");
+            if (await TryAddColumnAsync(connection, "AutomationJobs", "ResumeAt", "TEXT NULL"))
+                await AdoptJobsFromOlderVersionsAsync(connection);
+
             await ExecuteNonQueryAsync(connection, "CREATE TABLE IF NOT EXISTS \"AutomationJobItems\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_AutomationJobItems\" PRIMARY KEY AUTOINCREMENT, \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"UpdatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"JobId\" TEXT NOT NULL, \"Username\" TEXT NOT NULL, \"Status\" INTEGER NOT NULL, \"Note\" TEXT NULL, \"CompletedAt\" TEXT NULL);");
             await ExecuteNonQueryAsync(connection, "CREATE INDEX IF NOT EXISTS \"IX_AutomationJobItems_JobId_Status\" ON \"AutomationJobItems\" (\"JobId\", \"Status\");");
 
@@ -163,7 +167,28 @@ public static class DbInitializer
         await command.ExecuteNonQueryAsync();
     }
 
-    private static async Task TryAddColumnAsync(DbConnection connection, string tableName, string columnName, string columnDefinition)
+    /// <summary>
+    /// Jobs used to have no account and no time to continue. A job that already ran belongs to the only account
+    /// there is, and a job that stopped at the daily limit continues 24 hours after its last removal.
+    /// </summary>
+    private static async Task AdoptJobsFromOlderVersionsAsync(DbConnection connection)
+    {
+        // The tables may not exist yet in a new database.
+        if (!await TableExistsAsync(connection, "InstagramAuthSessions") || !await TableExistsAsync(connection, "AutomationJobItems"))
+            return;
+
+        await ExecuteNonQueryAsync(connection,
+            "UPDATE \"AutomationJobs\" SET \"AccountKey\" = (SELECT \"AccountKey\" FROM \"InstagramAuthSessions\") " +
+            "WHERE \"StartedAt\" IS NOT NULL AND (SELECT COUNT(*) FROM \"InstagramAuthSessions\") = 1;");
+
+        await ExecuteNonQueryAsync(connection,
+            "UPDATE \"AutomationJobs\" SET \"ErrorMessage\" = 'The daily limit was reached.', " +
+            "\"ResumeAt\" = (SELECT datetime(MAX(\"CompletedAt\"), '+1 day', '+1 minute') FROM \"AutomationJobItems\" i WHERE i.\"JobId\" = \"AutomationJobs\".\"JobId\" AND i.\"Status\" = 1) " +
+            "WHERE \"Status\" = 5 AND \"AccountKey\" IS NOT NULL AND \"ErrorMessage\" LIKE 'The daily limit was reached.%';");
+    }
+
+    /// <summary>Returns true when the column was added now.</summary>
+    private static async Task<bool> TryAddColumnAsync(DbConnection connection, string tableName, string columnName, string columnDefinition)
     {
         using var checkCommand = connection.CreateCommand();
         checkCommand.CommandText = $"PRAGMA table_info(\"{tableName}\");";
@@ -172,10 +197,11 @@ public static class DbInitializer
         {
             var existingName = reader.GetString(1);
             if (string.Equals(existingName, columnName, StringComparison.OrdinalIgnoreCase))
-                return;
+                return false;
         }
 
         await ExecuteNonQueryAsync(connection, $"ALTER TABLE \"{tableName}\" ADD COLUMN \"{columnName}\" {columnDefinition};");
+        return true;
     }
 
     private static void AddParameter(DbCommand command, string name, object? value)

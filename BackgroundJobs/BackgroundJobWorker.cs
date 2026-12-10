@@ -51,11 +51,38 @@ public sealed class BackgroundJobWorker : BackgroundService
 
         _logger.LogInformation("Background job worker started. Max concurrent workers: {Max}", _options.MaxConcurrentWorkers);
 
+        _ = ResumeDueJobsAsync(stoppingToken);
+
         await foreach (var signal in _automationService.QueueReader.ReadAllAsync(stoppingToken))
         {
             await _concurrencyLimiter.WaitAsync(stoppingToken);
 
             _ = ProcessJobAsync(signal, stoppingToken);
+        }
+    }
+
+    /// <summary>Continues jobs that wait for the daily limit, also when their time passed while the app was closed.</summary>
+    private async Task ResumeDueJobsAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+
+        try
+        {
+            do
+            {
+                try
+                {
+                    await _automationService.ResumeDueJobsAsync();
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Could not continue waiting jobs");
+                }
+            }
+            while (await timer.WaitForNextTickAsync(cancellationToken));
+        }
+        catch (OperationCanceledException)
+        {
         }
     }
 
@@ -122,8 +149,8 @@ public sealed class BackgroundJobWorker : BackgroundService
                 await _progressService.NotifyJobCompletedAsync(signal.JobId, signal.Type, result.Message);
                 break;
             case JobStatus.Paused:
-                await _automationService.UpdateJobStatusAsync(signal.JobId, JobStatus.Paused, errorMessage: result.Message);
-                await _progressService.NotifyJobPausedAsync(signal.JobId);
+                await _automationService.UpdateJobStatusAsync(signal.JobId, JobStatus.Paused, errorMessage: result.Message, resumeAt: result.ResumeAt);
+                await _progressService.NotifyJobPausedAsync(signal.JobId, result.Message);
                 break;
             case JobStatus.Failed:
                 await _automationService.UpdateJobStatusAsync(signal.JobId, JobStatus.Failed, errorMessage: result.Message);

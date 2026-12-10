@@ -5,11 +5,11 @@
 
 <PageTitle>@(Section?.Label ?? "Everything in my file") &middot; Insgram Manager</PageTitle>
 
-<div class="data-page">
+<div class="page">
     @if (Key is null)
     {
-        <h1 class="data-title">Everything in my file</h1>
-        <p class="data-note">
+        <h1 class="page-title">Everything in my file</h1>
+        <p class="note">
             All pages of the Instagram file you added. Chats, phone contacts and payment details are not read.
         </p>
         @if (Overview is { HasData: false })
@@ -25,7 +25,7 @@
     {
         @if (Overview is not null)
         {
-            <h1 class="data-title">Not in your file</h1>
+            <h1 class="page-title">Not in your file</h1>
             <p>
                 The file you added does not have this page. To get it, choose "All available information" when you
                 <a href="import">get your data</a>.
@@ -34,7 +34,7 @@
     }
     else
     {
-        <h1 class="data-title">@Section.Label</h1>
+        <h1 class="page-title">@Section.Label</h1>
 
         @if (Group is not null)
         {
@@ -46,10 +46,10 @@
             </nav>
         }
 
-        <div class="data-row">
-            <input class="data-search" type="search" dir="auto" placeholder="Search this page" aria-label="Search this page"
+        <div class="row">
+            <input class="field data-search" type="search" dir="auto" placeholder="Search this page" aria-label="Search this page"
                    @bind="Search" @bind:event="oninput" @bind:after="ApplySearch" />
-            <span class="data-note">@Matching.Count.ToString("N0") of @Section.Count.ToString("N0")</span>
+            <span class="note">@Matching.Count.ToString("N0") of @Section.Count.ToString("N0")</span>
         </div>
 
         @if (IsGallery)
@@ -82,13 +82,13 @@
                         </div>
                         @if (record.Media.Count > 1)
                         {
-                            <span class="data-note">@record.Media.Count photos, scroll sideways</span>
+                            <span class="note">@record.Media.Count photos, scroll sideways</span>
                         }
                         @if (record.Title is not null)
                         {
                             <p dir="auto">@record.Title</p>
                         }
-                        <span class="data-note">@record.Date?.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                        <span class="note">@record.Date?.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
                     </article>
                 }
             </div>
@@ -99,14 +99,14 @@
                 @foreach (var record in Visible)
                 {
                     <article class="data-record" @key="record">
-                        <div class="data-row">
+                        <div class="row">
                             @if (record.Title is not null)
                             {
                                 <strong dir="auto">@record.Title</strong>
                             }
                             @if (record.Date is not null)
                             {
-                                <span class="data-note">@record.Date.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                                <span class="note">@record.Date.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
                             }
                             @if (record.Url is not null)
                             {
@@ -132,7 +132,7 @@
 
         @if (PageCount > 1)
         {
-            <div class="data-row data-pager">
+            <div class="row data-pager">
                 <Button Disabled="@(PageNumber == 1)" OnClick="() => GoToPage(PageNumber - 1)">Previous</Button>
                 <span>Page @PageNumber.ToString("N0") of @PageCount.ToString("N0")</span>
                 <Button Disabled="@(PageNumber == PageCount)" OnClick="() => GoToPage(PageNumber + 1)">Next</Button>

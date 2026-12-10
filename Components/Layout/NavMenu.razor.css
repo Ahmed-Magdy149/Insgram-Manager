@@ -1,20 +1,23 @@
-.app-nav { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px 24px; }
+.app-nav { display: flex; flex-direction: column; gap: 2px; padding: 4px 12px 32px; }
 
 /* NavLink renders its own <a>, so these rules have to reach inside it. */
-.app-nav ::deep .app-nav-item { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 8px; color: var(--app-sidebar-text); text-decoration: none; transition: background 0.2s, color 0.2s; cursor: pointer; font-size: 14px; user-select: none; }
-.app-nav ::deep .app-nav-item .anticon { font-size: 16px; flex-shrink: 0; }
-.app-nav ::deep .app-nav-item:hover:not(.app-nav-item--disabled) { background: var(--app-sidebar-item-hover-bg); color: var(--app-sidebar-text-active); }
-.app-nav ::deep .app-nav-item.active { background: var(--app-sidebar-item-active-bg); color: var(--app-sidebar-text-active); }
-.app-nav ::deep .app-nav-item:focus-visible { outline: 2px solid #69b1ff; outline-offset: -2px; }
-.app-nav ::deep .app-nav-item--disabled { opacity: 0.6; cursor: default; }
+.app-nav ::deep .app-nav-item { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 8px 12px; border-radius: 8px; color: var(--app-sidebar-text); font-weight: 500; line-height: 1.35; cursor: pointer; user-select: none; transition: background 0.15s, color 0.15s; }
+.app-nav ::deep .app-nav-item .anticon { flex-shrink: 0; font-size: 17px; color: var(--app-sidebar-muted); }
+.app-nav ::deep .app-nav-item:hover { background: var(--app-sidebar-hover); color: #fff; }
+.app-nav ::deep .app-nav-item.active { background: var(--app-primary); color: #fff; }
+.app-nav ::deep .app-nav-item.active .anticon, .app-nav ::deep .app-nav-item.active .app-nav-count { color: #fff; }
+.app-nav ::deep .app-nav-item:focus-visible { outline: 2px solid #cda2ee; outline-offset: -2px; }
 
-.app-nav ::deep .app-nav-subitem { gap: 8px; padding: 6px 12px 6px 40px; font-size: 13px; }
-.app-nav ::deep .app-nav-count { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; opacity: 0.8; }
+.app-nav-heading { margin: 18px 12px 6px; padding-top: 18px; border-top: 1px solid var(--app-sidebar-line); font-size: 13px; font-weight: 600; color: var(--app-sidebar-muted); }
 
-.app-nav-heading { padding: 16px 12px 4px; font-size: 12px; color: var(--app-sidebar-text); opacity: 0.75; }
+.app-nav-summary { list-style: none; }
+.app-nav-summary::-webkit-details-marker { display: none; }
+.app-nav-group ::deep .app-nav-item .app-nav-arrow.anticon { margin-left: auto; font-size: 11px; transition: transform 0.2s; }
+.app-nav-group[open] ::deep .app-nav-arrow.anticon { transform: rotate(90deg); }
+.app-nav-group[open] > .app-nav-summary { color: #fff; }
 
-.app-nav-group > summary { list-style: none; }
-.app-nav-group > summary::-webkit-details-marker { display: none; }
-.app-nav-group ::deep .app-nav-arrow { margin-left: auto; transition: transform 0.2s; }
-.app-nav-group ::deep .app-nav-item .app-nav-arrow.anticon { font-size: 11px; }
-.app-nav-group[open] ::deep .app-nav-arrow { transform: rotate(90deg); }
+/* The line ties the pages to the group above them. */
+.app-nav-children { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 8px 20px; padding-left: 8px; border-left: 1px solid var(--app-sidebar-line); }
+.app-nav ::deep .app-nav-subitem { justify-content: space-between; gap: 10px; min-height: 34px; padding: 6px 10px; font-size: 13.5px; font-weight: 400; }
+.app-nav ::deep .app-nav-count { flex-shrink: 0; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--app-sidebar-muted); }
+.app-nav-empty { padding: 6px 10px; font-size: 13px; color: var(--app-sidebar-muted); }

@@ -4,18 +4,18 @@
 
 <PageTitle>Get my data &middot; Insgram Manager</PageTitle>
 
-<div class="import-page">
+<div class="page">
     <div>
-        <h1 class="import-title">Get my data</h1>
-        <p class="import-subtitle">Choose one way. Both end the same: the app opens the file and fills the menu and the dashboard.</p>
+        <h1 class="page-title">Get my data</h1>
+        <p class="page-subtitle">Choose one way. Both end the same: the app opens the file and fills the menu and the dashboard.</p>
     </div>
 
     @if (IsImporting)
     {
-        <section class="import-card" aria-live="polite">
+        <section class="panel" aria-live="polite">
             <strong>@ProgressText</strong>
             <Progress Percent="@ProgressPercent" Status="@ProgressStatus.Active" />
-            <span class="import-subtitle">@FileName</span>
+            <span class="note">@FileName</span>
         </section>
     }
 
@@ -25,25 +25,25 @@
     }
 
     <div class="import-ways">
-        <section class="import-card">
-            <h2 class="import-card-title"><Icon Type="file-zip" /> I already have the file</h2>
-            <p class="import-subtitle">No login needed. Add the ZIP file that Instagram gave you.</p>
+        <section class="panel">
+            <h2 class="panel-title"><Icon Type="file-zip" /> I already have the file</h2>
+            <p class="note">No login needed. Add the ZIP file that Instagram gave you.</p>
 
             <label class="import-dropzone @(IsImporting ? "import-dropzone--busy" : "")">
                 <InputFile OnChange="HandleFileChange" accept=".zip" class="import-file-input" disabled="@IsImporting" aria-label="Add the Instagram ZIP file" />
                 <Icon Type="inbox" Class="import-dropzone-icon" />
                 <strong>Add the file</strong>
-                <span class="import-subtitle">Click here or drop the ZIP file</span>
+                <span class="note">Click here or drop the ZIP file</span>
             </label>
 
             <details>
-                <summary class="import-subtitle">More options</summary>
+                <summary class="note">More options</summary>
                 <label class="import-option">
                     <input type="checkbox" @bind="AllowLargeRemovals" />
                     <span>My lists really got much shorter, so mark the missing people as removed</span>
                 </label>
             </details>
-            <p class="import-subtitle">A new Instagram file in your Downloads folder is also added by itself while the app is running.</p>
+            <p class="note">A new Instagram file in your Downloads folder is also added by itself while the app is running.</p>
         </section>
 
         <BackupPanel />
@@ -51,13 +51,13 @@
 
     @if (Overview?.LastImport is { } import)
     {
-        <section class="import-card">
-            <div class="import-row">
-                <h2 class="import-card-title"><Icon Type="check-circle" /> What is in the app now</h2>
-                <span class="import-spacer"></span>
+        <section class="panel">
+            <div class="row">
+                <h2 class="panel-title"><Icon Type="check-circle" /> What is in the app now</h2>
+                <span class="spacer"></span>
                 <a class="ant-btn ant-btn-primary" href="">Open the dashboard</a>
             </div>
-            <p class="import-subtitle">From @import.FileName, added on @import.ImportedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</p>
+            <p class="note">From @import.FileName, added on @import.ImportedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</p>
 
             @foreach (var warning in import.Warnings)
             {
@@ -88,7 +88,7 @@
                                 {
                                     @if (change is null)
                                     {
-                                        <td colspan="2" class="import-subtitle">Not in this file</td>
+                                        <td colspan="2" class="note">Not in this file</td>
                                     }
                                     else
                                     {
@@ -104,7 +104,7 @@
 
             @if (import.Lists.FirstOrDefault(l => l.Type == RelationshipType.RecentlyUnfollowed)?.InFile > Count(PeopleSegment.UnfollowedByMe))
             {
-                <p class="import-subtitle">"Recently unfollowed" leaves out people you followed again.</p>
+                <p class="note">"Recently unfollowed" leaves out people you followed again.</p>
             }
 
             <div class="import-groups">
@@ -115,7 +115,7 @@
                         <strong>@group.Label</strong>
                         @if (items is null)
                         {
-                            <span class="import-subtitle">Not added</span>
+                            <span class="note">Not added</span>
                         }
                         else
                         {
@@ -127,7 +127,7 @@
 
             @if (!import.Groups.Contains(ExportCatalog.MediaGroup))
             {
-                <p class="import-subtitle">
+                <p class="note">
                     @(Overview.Groups.Any(g => g.Key == ExportCatalog.MediaGroup) ? "This file has no media, so the media here is from an earlier file." : "This file has no media.")
                     To get your newest posts, reels and stories, ask Instagram for "All available information".
                 </p>

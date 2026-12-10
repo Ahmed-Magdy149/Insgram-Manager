@@ -4,22 +4,16 @@
 
 <PageTitle>Communication &middot; Insgram Manager</PageTitle>
 
-<div class="communication-page">
-    <div class="communication-header">
+<div class="page">
+    <header class="page-header">
         <div>
-            <h1 class="communication-title">Instagram Communication</h1>
-            <p class="communication-subtitle">Track sessions, request activity, and interaction history.</p>
+            <h1 class="page-title">Communication</h1>
+            <p class="page-subtitle">Stored Instagram connections and the requests the app sent through them.</p>
         </div>
-        <div class="communication-header-actions">
-            @if (IsLive)
-            {
-                <Tag Color="@("green")" Class="communication-live-tag">Live</Tag>
-            }
-            <Button Loading="@IsLoading" Icon="reload" OnClick="LoadAsync">Refresh</Button>
-        </div>
-    </div>
+        <Button Loading="@IsLoading" Icon="reload" OnClick="LoadAsync">Refresh</Button>
+    </header>
 
-    <div class="communication-stats">
+    <div class="stats">
         <StatCard Icon="team" Label="Sessions" Value="@($"{Stats.TotalSessions:N0}")" Color="blue" />
         <StatCard Icon="check-circle" Label="Authenticated" Value="@($"{Stats.AuthenticatedSessions:N0}")" Color="green" />
         <StatCard Icon="clock-circle" Label="Expiring Soon" Value="@($"{Stats.ExpiringSoonSessions:N0}")" Color="orange" />
@@ -27,10 +21,11 @@
     </div>
 
     <div class="communication-grid">
-        <Card Title="Sessions">
+        <section class="panel">
+            <h2 class="panel-title">Sessions</h2>
             @if (Sessions.Count == 0)
             {
-                <div class="communication-empty">No sessions have been stored yet.</div>
+                <div class="note">No sessions have been stored yet.</div>
             }
             else
             {
@@ -46,36 +41,38 @@
                     <PropertyColumn Property="x => x.ExpiresAt" Title="Expires" Format="yyyy-MM-dd HH:mm" />
                 </Table>
             }
-        </Card>
+        </section>
 
-        <Card Title="Request Test">
-            <Space Style="width: 100%;">
-                <select @bind="SelectedAccountKey" class="communication-select">
+        <section class="panel">
+            <h2 class="panel-title">Request Test</h2>
+            <div class="communication-form">
+                <select @bind="SelectedAccountKey" class="field">
                     @foreach (var session in Sessions)
                     {
                         <option value="@session.AccountKey">@($"{session.Username} ({session.AccountKey})")</option>
                     }
                 </select>
                 <Input @bind-Value="RequestEndpoint" Placeholder="Endpoint e.g. /me" />
-                <select @bind="RequestMethod" class="communication-select">
+                <select @bind="RequestMethod" class="field">
                     <option value="GET">GET</option>
                     <option value="POST">POST</option>
                 </select>
-                <textarea @bind="RequestBody" rows="4" class="communication-textarea" placeholder="Optional JSON body for POST requests"></textarea>
+                <textarea @bind="RequestBody" rows="4" class="field" placeholder="Optional JSON body for POST requests"></textarea>
                 <Button Type="@ButtonType.Primary" Icon="send" OnClick="SendTestRequestAsync">Send Test Request</Button>
                 @if (!string.IsNullOrWhiteSpace(RequestResult))
                 {
                     <Alert Message="@RequestResult" Type="@AlertType.Info" ShowIcon />
                 }
-            </Space>
-        </Card>
+            </div>
+        </section>
     </div>
 
-    <div class="communication-section">
-        <Card Title="Interaction History">
+    <div>
+        <section class="panel">
+            <h2 class="panel-title">Interaction History</h2>
             @if (Interactions.Count == 0)
             {
-                <div class="communication-empty">No interaction history available yet.</div>
+                <div class="note">No interaction history available yet.</div>
             }
             else
             {
@@ -94,6 +91,6 @@
                     </PropertyColumn>
                 </Table>
             }
-        </Card>
+        </section>
     </div>
 </div>

@@ -17,6 +17,7 @@ public interface IAutomationService
 
     /// <summary>
     /// Enqueues a job that processes the given people one by one. Returns the job ID.
+    /// People who are already waiting in a job of the same type are left out.
     /// </summary>
     Task<string> EnqueuePeopleJobAsync(AutomationType type, IReadOnlyCollection<string> usernames);
 
@@ -31,7 +32,7 @@ public interface IAutomationService
     Task<IReadOnlyList<AutomationJobItem>> GetJobItemsAsync(string jobId);
 
     /// <summary>
-    /// Pauses a running or pending job.
+    /// Pauses a running or pending job, or stops a paused job from continuing by itself.
     /// </summary>
     Task<bool> PauseJobAsync(string jobId);
 
@@ -39,6 +40,11 @@ public interface IAutomationService
     /// Resumes a paused job.
     /// </summary>
     Task<bool> ResumeJobAsync(string jobId);
+
+    /// <summary>
+    /// Saves how many people the app may remove in 24 hours. Jobs waiting for the limit check again right away.
+    /// </summary>
+    Task SetRemovalLimitAsync(int limit);
 
     /// <summary>
     /// Retries a failed job.
@@ -86,6 +92,11 @@ public sealed record AutomationJobDto
     public int MaxRetries { get; init; }
     public string? ErrorMessage { get; init; }
     public string? ResultMessage { get; init; }
+    public string? AccountKey { get; init; }
+    public DateTime? ResumeAt { get; init; }
+
+    /// <summary>Paused, and continues by itself at <see cref="ResumeAt"/>.</summary>
+    public bool IsWaiting => Status == JobStatus.Paused && ResumeAt is not null;
 
     public TimeSpan? Duration => CompletedAt.HasValue ? CompletedAt - StartedAt : null;
 }

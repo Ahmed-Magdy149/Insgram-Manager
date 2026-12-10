@@ -10,8 +10,11 @@ namespace Insgram_Manager.Components.Pages;
 /// Manages login form state, login execution, session validation, and profile display.
 /// After successful login, restores any pending action and navigates back automatically.
 /// </summary>
-public class LoginPageBase : AuthGuardComponentBase
+public class LoginPageBase : BaseComponent
 {
+    [Inject]
+    private IPendingActionService PendingActionService { get; set; } = null!;
+
     [Inject]
     private IInstagramLoginService LoginService { get; set; } = null!;
 
@@ -154,7 +157,7 @@ public class LoginPageBase : AuthGuardComponentBase
 
     protected string GetSessionStatusText(bool isLoggedIn) => isLoggedIn ? "Connected" : "Disconnected";
 
-    protected string FormatDate(DateTime? date) => date?.ToString("yyyy-MM-dd HH:mm") ?? "—";
+    protected string FormatDate(DateTime? date) => date?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "—";
 
     private async Task LoadSessionsAsync()
     {

@@ -1,6 +1,8 @@
+using System.Linq.Expressions;
 using Insgram_Manager.Domain.Entities;
 using Insgram_Manager.Domain.Enums;
 using Insgram_Manager.Interfaces;
+using Insgram_Manager.Interfaces.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -18,14 +20,36 @@ public sealed class AutomationService : IAutomationService
     private readonly IAutomationProgressService _progressService;
     private readonly IOptions<Options.AutomationOptions> _options;
     private readonly ILogger<AutomationService> _logger;
+    private readonly IDailyLimitService _limits;
+    private readonly IServiceScopeFactory _scopeFactory;
     private readonly System.Threading.Channels.Channel<QueuedJobSignal> _queue;
+
+    private static readonly Expression<Func<AutomationJob, AutomationJobDto>> ToDto = j => new AutomationJobDto
+    {
+        JobId = j.JobId,
+        Type = j.Type,
+        Status = j.Status,
+        QueuedAt = j.QueuedAt,
+        StartedAt = j.StartedAt,
+        CompletedAt = j.CompletedAt,
+        RetryCount = j.RetryCount,
+        MaxRetries = j.MaxRetries,
+        ErrorMessage = j.ErrorMessage,
+        ResultMessage = j.ResultMessage,
+        AccountKey = j.AccountKey,
+        ResumeAt = j.ResumeAt
+    };
 
     public AutomationService(
         IDbContextFactory<Data.ApplicationDbContext> contextFactory,
         IAutomationProgressService progressService,
         IOptions<Options.AutomationOptions> options,
+        IDailyLimitService limits,
+        IServiceScopeFactory scopeFactory,
         ILogger<AutomationService> logger)
     {
+        _limits = limits;
+        _scopeFactory = scopeFactory;
         _contextFactory = contextFactory;
         _progressService = progressService;
         _options = options;
@@ -39,7 +63,7 @@ public sealed class AutomationService : IAutomationService
     public System.Threading.Channels.ChannelReader<QueuedJobSignal> QueueReader => _queue.Reader;
 
     public async Task<string> EnqueueJobAsync(AutomationType type, Dictionary<string, object>? parameters = null) =>
-        await EnqueueAsync(type, parameters, []);
+        await EnqueueAsync(type, parameters, [], null);
 
     public async Task<string> EnqueuePeopleJobAsync(AutomationType type, IReadOnlyCollection<string> usernames)
     {
@@ -50,9 +74,37 @@ public sealed class AutomationService : IAutomationService
             .ToList();
 
         if (people.Count == 0)
-            throw new ArgumentException("Select at least one person.", nameof(usernames));
+            throw new InvalidOperationException("Select at least one person.");
 
-        return await EnqueueAsync(type, null, people);
+        var accountKey = await GetCurrentAccountKeyAsync();
+        var waiting = await GetWaitingUsernamesAsync(type, accountKey);
+        people.RemoveAll(waiting.Contains);
+
+        if (people.Count == 0)
+            throw new InvalidOperationException("These people are already waiting in a job.");
+
+        return await EnqueueAsync(type, null, people, accountKey);
+    }
+
+    private async Task<string?> GetCurrentAccountKeyAsync()
+    {
+        await using var scope = _scopeFactory.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IApplicationSessionService>().GetCurrentAccountKeyAsync();
+    }
+
+    private async Task<HashSet<string>> GetWaitingUsernamesAsync(AutomationType type, string? accountKey)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync();
+
+        var usernames = await context.AutomationJobItems
+            .Where(i => i.Status == JobItemStatus.Pending)
+            .Where(i => context.AutomationJobs.Any(j =>
+                j.JobId == i.JobId && j.Type == type && j.AccountKey == accountKey &&
+                j.Status != JobStatus.Completed && j.Status != JobStatus.Failed && j.Status != JobStatus.Cancelled))
+            .Select(i => i.Username)
+            .ToListAsync();
+
+        return usernames.ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     public async Task<IReadOnlyList<PeopleJobDto>> GetPeopleJobsAsync(int take = 20)
@@ -97,7 +149,41 @@ public sealed class AutomationService : IAutomationService
                 .SetProperty(j => j.ErrorMessage, "The app was closed before this job finished. Resume to continue."));
     }
 
-    private async Task<string> EnqueueAsync(AutomationType type, Dictionary<string, object>? parameters, List<string> usernames)
+    /// <summary>Continues the jobs that paused themselves and whose time has come. Called by the background worker.</summary>
+    public async Task ResumeDueJobsAsync()
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        var now = DateTime.UtcNow;
+        var due = await context.AutomationJobs
+            .Where(j => j.Status == JobStatus.Paused && j.ResumeAt <= now)
+            .OrderBy(j => j.Id)
+            .Select(j => j.JobId)
+            .ToListAsync();
+
+        foreach (var jobId in due)
+            await ResumeJobAsync(jobId);
+    }
+
+    public async Task SetRemovalLimitAsync(int limit)
+    {
+        await _limits.SetRemovalLimitAsync(limit);
+
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        var types = DailyLimitService.RemovalTypes.ToArray();
+        var waiting = await context.AutomationJobs
+            .Where(j => j.Status == JobStatus.Paused && j.ResumeAt != null && types.Contains(j.Type))
+            .Select(j => new { j.JobId, j.Type, j.AccountKey })
+            .ToListAsync();
+
+        foreach (var job in waiting)
+        {
+            if (job.AccountKey is null || !(await _limits.GetUsageAsync(job.AccountKey, job.Type)).IsReached)
+                await ResumeJobAsync(job.JobId);
+        }
+    }
+
+    private async Task<string> EnqueueAsync(
+        AutomationType type, Dictionary<string, object>? parameters, List<string> usernames, string? accountKey)
     {
         var jobId = Guid.NewGuid().ToString("N");
         var maxRetries = _options.Value.MaxRetries;
@@ -111,7 +197,8 @@ public sealed class AutomationService : IAutomationService
             Status = JobStatus.Pending,
             ParametersJson = AutomationJob.SerializeParameters(parameters ?? []),
             QueuedAt = DateTime.UtcNow,
-            MaxRetries = maxRetries
+            MaxRetries = maxRetries,
+            AccountKey = accountKey
         };
 
         context.AutomationJobs.Add(job);
@@ -131,10 +218,13 @@ public sealed class AutomationService : IAutomationService
         await using var context = await _contextFactory.CreateDbContextAsync();
 
         var job = await context.AutomationJobs.FirstOrDefaultAsync(j => j.JobId == jobId);
-        if (job is null || (job.Status != JobStatus.Running && job.Status != JobStatus.Pending))
+        var isWaiting = job is { Status: JobStatus.Paused, ResumeAt: not null };
+        if (job is null || (job.Status is not (JobStatus.Running or JobStatus.Pending) && !isWaiting))
             return false;
 
         job.Status = JobStatus.Paused;
+        job.ResumeAt = null;
+        job.ErrorMessage = null;
         job.UpdatedAt = DateTime.UtcNow;
         await context.SaveChangesAsync();
 
@@ -151,6 +241,7 @@ public sealed class AutomationService : IAutomationService
             return false;
 
         job.Status = JobStatus.Pending;
+        job.ResumeAt = null;
         job.ErrorMessage = null;
         job.UpdatedAt = DateTime.UtcNow;
         await context.SaveChangesAsync();
@@ -193,6 +284,7 @@ public sealed class AutomationService : IAutomationService
             return false;
 
         job.Status = JobStatus.Cancelled;
+        job.ResumeAt = null;
         job.CompletedAt = DateTime.UtcNow;
         job.UpdatedAt = DateTime.UtcNow;
         await context.SaveChangesAsync();
@@ -208,19 +300,7 @@ public sealed class AutomationService : IAutomationService
         return await context.AutomationJobs
             .AsNoTracking()
             .OrderByDescending(j => j.QueuedAt)
-            .Select(j => new AutomationJobDto
-            {
-                JobId = j.JobId,
-                Type = j.Type,
-                Status = j.Status,
-                QueuedAt = j.QueuedAt,
-                StartedAt = j.StartedAt,
-                CompletedAt = j.CompletedAt,
-                RetryCount = j.RetryCount,
-                MaxRetries = j.MaxRetries,
-                ErrorMessage = j.ErrorMessage,
-                ResultMessage = j.ResultMessage
-            })
+            .Select(ToDto)
             .ToListAsync();
     }
 
@@ -232,19 +312,7 @@ public sealed class AutomationService : IAutomationService
             .AsNoTracking()
             .Where(j => j.Status == status)
             .OrderByDescending(j => j.QueuedAt)
-            .Select(j => new AutomationJobDto
-            {
-                JobId = j.JobId,
-                Type = j.Type,
-                Status = j.Status,
-                QueuedAt = j.QueuedAt,
-                StartedAt = j.StartedAt,
-                CompletedAt = j.CompletedAt,
-                RetryCount = j.RetryCount,
-                MaxRetries = j.MaxRetries,
-                ErrorMessage = j.ErrorMessage,
-                ResultMessage = j.ResultMessage
-            })
+            .Select(ToDto)
             .ToListAsync();
     }
 
@@ -252,26 +320,11 @@ public sealed class AutomationService : IAutomationService
     {
         await using var context = await _contextFactory.CreateDbContextAsync();
 
-        var job = await context.AutomationJobs
+        return await context.AutomationJobs
             .AsNoTracking()
-            .FirstOrDefaultAsync(j => j.JobId == jobId);
-
-        if (job is null)
-            return null;
-
-        return new AutomationJobDto
-        {
-            JobId = job.JobId,
-            Type = job.Type,
-            Status = job.Status,
-            QueuedAt = job.QueuedAt,
-            StartedAt = job.StartedAt,
-            CompletedAt = job.CompletedAt,
-            RetryCount = job.RetryCount,
-            MaxRetries = job.MaxRetries,
-            ErrorMessage = job.ErrorMessage,
-            ResultMessage = job.ResultMessage
-        };
+            .Where(j => j.JobId == jobId)
+            .Select(ToDto)
+            .FirstOrDefaultAsync();
     }
 
     public async Task<AutomationStatsDto> GetStatsAsync()
@@ -295,7 +348,8 @@ public sealed class AutomationService : IAutomationService
     /// <summary>
     /// Updates job status in the database. Called by the background worker.
     /// </summary>
-    public async Task UpdateJobStatusAsync(string jobId, JobStatus status, string? errorMessage = null, string? resultMessage = null)
+    public async Task UpdateJobStatusAsync(
+        string jobId, JobStatus status, string? errorMessage = null, string? resultMessage = null, DateTime? resumeAt = null)
     {
         await using var context = await _contextFactory.CreateDbContextAsync();
 
@@ -304,6 +358,7 @@ public sealed class AutomationService : IAutomationService
             return;
 
         job.Status = status;
+        job.ResumeAt = resumeAt;
         job.UpdatedAt = DateTime.UtcNow;
 
         if (status == JobStatus.Running && job.StartedAt is null)

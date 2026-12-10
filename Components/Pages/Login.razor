@@ -4,175 +4,85 @@
 
 <PageTitle>Login &middot; Insgram Manager</PageTitle>
 
-<div class="login-page">
-    <div class="login-page-header">
-        <h1>Instagram login</h1>
-        <p class="login-page-subtitle">
-            Needed only to get the file from Instagram, or to unfollow and remove people.
-            If you already have the file, <a href="import">add it without logging in</a>.
-        </p>
-    </div>
+<div class="page">
+    <header class="page-header">
+        <div>
+            <h1 class="page-title">Instagram login</h1>
+            <p class="page-subtitle">
+                Needed only to get the file from Instagram, or to unfollow and remove people.
+                If you already have the file, <a href="import">add it without logging in</a>.
+            </p>
+        </div>
+    </header>
 
     @if (ErrorMessage is not null)
     {
-        <Alert Type="@AlertType.Error"
-               Message="Login Error"
-               Description="@ErrorMessage"
-               ShowIcon="true"
-               Class="login-page-alert" />
+        <Alert Type="@AlertType.Error" Message="@ErrorMessage" ShowIcon />
     }
 
     @if (SuccessMessage is not null)
     {
-        <Alert Type="@AlertType.Success"
-               Message="Success"
-               Description="@SuccessMessage"
-               ShowIcon="true"
-               Class="login-page-alert" />
+        <Alert Type="@AlertType.Success" Message="@SuccessMessage" ShowIcon />
     }
 
-    @if (ActiveSession is not null)
-    {
-        <div class="login-page-active-session">
-            <div class="login-page-active-session-header">
-                <h2>Active Session</h2>
-                <Tag Color="@GetSessionStatusColor(ActiveSession.IsLoggedIn)">
-                    @GetSessionStatusText(ActiveSession.IsLoggedIn)
-                </Tag>
-            </div>
+    <div class="login-columns">
+        @if (ActiveSession is not null)
+        {
+            <section class="panel">
+                <div class="row">
+                    <h2 class="panel-title">Current account</h2>
+                    <Tag Color="@GetSessionStatusColor(ActiveSession.IsLoggedIn)">@GetSessionStatusText(ActiveSession.IsLoggedIn)</Tag>
+                </div>
 
-            <div class="login-page-profile">
-                @if (!string.IsNullOrWhiteSpace(ActiveSession.ProfilePictureUrl))
-                {
-                    <img src="@ActiveSession.ProfilePictureUrl"
-                         alt="@ActiveSession.Username"
-                         class="login-page-profile-avatar" />
-                }
-                else
-                {
-                    <div class="login-page-profile-avatar login-page-profile-avatar--placeholder">
-                        <Icon Type="user" />
-                    </div>
-                }
-
-                <div class="login-page-profile-info">
-                    <div class="login-page-profile-username">@ActiveSession.Username</div>
-                    @if (!string.IsNullOrWhiteSpace(ActiveSession.DisplayName))
-                    {
-                        <div class="login-page-profile-displayname">@ActiveSession.DisplayName</div>
-                    }
-                    <div class="login-page-profile-meta">
-                        <span><strong>Session Created:</strong> @FormatDate(ActiveSession.CreatedAt)</span>
-                        <span><strong>Last Login:</strong> @FormatDate(ActiveSession.LastLoginAt)</span>
-                        <span><strong>Last Validated:</strong> @FormatDate(ActiveSession.LastValidatedAt)</span>
-                        <span><strong>Remember Session:</strong> @(ActiveSession.RememberSession ? "Yes" : "No")</span>
+                <div class="login-profile">
+                    @* Instagram's picture links expire after a few days, so the stored one is not shown. *@
+                    <span class="login-avatar"><Icon Type="user" /></span>
+                    <div>
+                        <strong>@ActiveSession.AccountKey</strong>
+                        @if (!string.IsNullOrWhiteSpace(ActiveSession.DisplayName))
+                        {
+                            <div class="note" dir="auto">@ActiveSession.DisplayName</div>
+                        }
                     </div>
                 </div>
-            </div>
 
-            <div class="login-page-active-session-actions">
-                <Button Type="@ButtonType.Default"
-                        Icon="reload"
-                        Loading="IsValidating"
-                        OnClick="() => HandleValidateSessionAsync(ActiveSession.AccountKey)">
-                    Validate Session
-                </Button>
-                <Button Type="@ButtonType.Primary"
-                        Danger="true"
-                        Icon="logout"
-                        Loading="IsLoggingOut"
-                        OnClick="() => HandleLogoutAsync(ActiveSession.AccountKey)">
-                    Logout
-                </Button>
-            </div>
-        </div>
-    }
+                <dl class="login-facts">
+                    <dt>Last login</dt>
+                    <dd>@FormatDate(ActiveSession.LastLoginAt)</dd>
+                    <dt>Last checked</dt>
+                    <dd>@FormatDate(ActiveSession.LastValidatedAt)</dd>
+                    <dt>Stays logged in</dt>
+                    <dd>@(ActiveSession.RememberSession ? "Yes" : "No")</dd>
+                </dl>
 
-    <div class="login-page-form-section">
-        <h2>@(ActiveSession is not null ? "Log In With Another Account" : "Log In To Instagram")</h2>
+                <span class="spacer"></span>
+                <div class="row">
+                    <Button Icon="reload" Loading="IsValidating" OnClick="() => HandleValidateSessionAsync(ActiveSession.AccountKey)">Check login</Button>
+                    <Button Danger Icon="logout" Loading="IsLoggingOut" OnClick="() => HandleLogoutAsync(ActiveSession.AccountKey)">Log out</Button>
+                </div>
+            </section>
+        }
 
-        <div class="login-page-form">
-            <div class="login-page-field">
-                <label for="login-username">Username, phone number or email</label>
-                <Input id="login-username"
-                       @bind-Value="Username"
-                       Placeholder="Username, phone number or email"
-                       AllowClear="true" />
-            </div>
+        <section class="panel">
+            <h2 class="panel-title">@(ActiveSession is not null ? "Log in with another account" : "Log in to Instagram")</h2>
 
-            <div class="login-page-field">
-                <label for="login-password">Password</label>
-                <InputPassword id="login-password"
-                                @bind-Value="Password"
-                                Placeholder="Enter Instagram password" />
-            </div>
+            <label class="login-field" for="login-username">
+                <span>Username, phone number or email</span>
+                <Input id="login-username" @bind-Value="Username" AllowClear="true" />
+            </label>
 
-            <div class="login-page-field login-page-field--checkbox">
-                <Checkbox @bind-Checked="RememberSession">
-                    Remember Session (persist across restarts)
-                </Checkbox>
-            </div>
+            <label class="login-field" for="login-password">
+                <span>Password</span>
+                <InputPassword id="login-password" @bind-Value="Password" />
+            </label>
 
-            <div class="login-page-form-actions">
-                <Button Type="@ButtonType.Primary"
-                        Icon="login"
-                        Size="@ButtonSize.Large"
-                        Loading="IsLoggingIn"
-                        OnClick="HandleLoginAsync">
-                    Log In
-                </Button>
-            </div>
+            <Checkbox @bind-Checked="RememberSession">Stay logged in after closing the app</Checkbox>
 
-            <div class="login-page-form-help">
-                <Icon Type="info-circle" />
-                <span>
-                    A Chromium browser window will open for authentication.
-                    If 2FA or challenge is required, complete it in the browser window.
-                    Passwords are never stored.
-                </span>
-            </div>
-        </div>
+            <Button Type="@ButtonType.Primary" Size="@ButtonSize.Large" Block Loading="IsLoggingIn" OnClick="HandleLoginAsync">Log in</Button>
+
+            <p class="note">
+                A browser window opens to log in. If Instagram asks for a code, type it in that window. The app never stores your password.
+            </p>
+        </section>
     </div>
-
-    @if (Sessions.Count > 0)
-    {
-        <div class="login-page-sessions">
-            <h2>All Sessions</h2>
-            <Table DataSource="Sessions"
-                   TItem="InstagramAuthSessionDto"
-                   RowKey="r => r.AccountKey">
-                <PropertyColumn Property="r => r.Username" Title="Username" />
-                <PropertyColumn Property="r => r.DisplayName" Title="Display Name" />
-                <PropertyColumn Property="r => r.IsLoggedIn" Title="Status">
-                    <Tag Color="@GetSessionStatusColor(context.IsLoggedIn)">
-                        @GetSessionStatusText(context.IsLoggedIn)
-                    </Tag>
-                </PropertyColumn>
-                <PropertyColumn Property="r => r.LastLoginAt" Title="Last Login" Format="yyyy-MM-dd HH:mm" />
-                <PropertyColumn Property="r => r.CreatedAt" Title="Created" Format="yyyy-MM-dd HH:mm" />
-                <PropertyColumn Property="r => r.RememberSession" Title="Remember">
-                    @(context.RememberSession ? "Yes" : "No")
-                </PropertyColumn>
-                <ActionColumn Title="Actions" Width="200">
-                    <Space>
-                        <SpaceItem>
-                            <Button Type="@ButtonType.Default"
-                                    Size="@ButtonSize.Small"
-                                    Icon="reload"
-                                    Loading="IsValidating"
-                                    OnClick="() => HandleValidateSessionAsync(context.AccountKey)" />
-                        </SpaceItem>
-                        <SpaceItem>
-                            <Button Type="@ButtonType.Primary"
-                                    Danger="true"
-                                    Size="@ButtonSize.Small"
-                                    Icon="logout"
-                                    Loading="IsLoggingOut"
-                                    OnClick="() => HandleLogoutAsync(context.AccountKey)" />
-                        </SpaceItem>
-                    </Space>
-                </ActionColumn>
-            </Table>
-        </div>
-    }
 </div>

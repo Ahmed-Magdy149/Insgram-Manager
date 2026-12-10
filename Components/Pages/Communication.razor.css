@@ -1,0 +1,2 @@
+.communication-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 20px; align-items: start; }
+.communication-form { display: grid; gap: 10px; }

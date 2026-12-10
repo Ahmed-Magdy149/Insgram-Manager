@@ -2,9 +2,9 @@
 @implements IDisposable
 
 <Button Type="@ButtonType.Text"
-        Class="theme-toggle"
         OnClick="ToggleTheme"
-        Icon="@(_isDark ? "sun" : "moon")" />
+        Class="theme-toggle"
+        Icon="bulb">@(_isDark ? "Light mode" : "Dark mode")</Button>
 
 @code {
     private bool _isDark;

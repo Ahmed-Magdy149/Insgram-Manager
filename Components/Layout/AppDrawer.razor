@@ -1,12 +1,12 @@
-<Drawer Closable="true"
+<Drawer Closable="false"
         Placement="@DrawerPlacement.Left"
-        Width="280"
+        Width="300"
         Visible="@Visible"
         OnClose="OnClose"
         BodyStyle="background: var(--app-sidebar-bg); padding: 0;">
-    <div class="app-drawer-logo">
-        <Icon Type="instagram" />
-        <span>Insgram Manager</span>
+    <div class="app-logo">
+        <span class="app-logo-mark"><Icon Type="instagram" /></span>
+        Insgram Manager
     </div>
     <NavMenu OnNavigate="OnClose" />
 </Drawer>

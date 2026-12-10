@@ -4,13 +4,17 @@
     @foreach (var group in Groups)
     {
         <section class="data-group" @key="group.Key">
-            <h2 class="data-group-title"><Icon Type="@group.Icon" /> @group.Label</h2>
-            @foreach (var item in group.Items)
+            <h2 class="panel-title data-group-title"><Icon Type="@group.Icon" /> @group.Label</h2>
+            @foreach (var item in group.Items.Take(MaxItems))
             {
                 <a class="data-group-item" href="@item.Href" @key="item.Href">
                     <span>@item.Label</span>
                     <strong>@item.Count.ToString("N0")</strong>
                 </a>
+            }
+            @if (group.Items.Count > MaxItems)
+            {
+                <a class="data-group-more" href="data">@(group.Items.Count - MaxItems) more</a>
             }
         </section>
     }
@@ -19,4 +23,8 @@
 @code {
     [Parameter, EditorRequired]
     public IReadOnlyList<DataGroup> Groups { get; set; } = [];
+
+    /// <summary>Pages shown per group. The rest are behind a link.</summary>
+    [Parameter]
+    public int MaxItems { get; set; } = int.MaxValue;
 }

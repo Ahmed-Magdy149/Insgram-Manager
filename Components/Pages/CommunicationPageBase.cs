@@ -27,7 +27,6 @@ public class CommunicationPageBase : BaseComponent, IAsyncDisposable
     protected string RequestBody { get; set; } = string.Empty;
     protected string RequestMethod { get; set; } = "GET";
     protected bool IsLoading { get; set; }
-    protected bool IsLive { get; set; }
     protected string? RequestResult { get; set; }
 
     private HubConnection? _hubConnection;
@@ -116,9 +115,7 @@ public class CommunicationPageBase : BaseComponent, IAsyncDisposable
         {
             await InvokeAsync(async () =>
             {
-                IsLive = true;
                 await LoadAsync();
-                IsLive = false;
                 StateHasChanged();
             });
         });

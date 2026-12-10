@@ -1,4 +1,5 @@
 using Insgram_Manager.Components.Shared;
+using Insgram_Manager.Import.Parsers;
 using Insgram_Manager.Interfaces;
 using Microsoft.AspNetCore.Components;
 
@@ -23,6 +24,9 @@ public class DashboardPageBase : DataOverviewComponentBase
         (PeopleSegment.LostFollowers, "disconnect", "purple"),
         (PeopleSegment.UnfollowedByMe, "user", "green")
     ];
+
+    /// <summary>The people lists are already in the cards above.</summary>
+    protected IReadOnlyList<DataGroup> OtherGroups => [.. Overview!.Groups.Where(g => g.Key != ExportCatalog.PeopleGroup)];
 
     protected IReadOnlyList<ImportHistoryItem> ImportHistory { get; private set; } = [];
 

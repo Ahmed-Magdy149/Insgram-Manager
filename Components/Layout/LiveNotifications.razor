@@ -24,7 +24,11 @@
         On("ImportCompleted", _ => MessageService.Success("Your Instagram data is ready. The menu and the dashboard are up to date."));
         On("ImportFailed", data => MessageService.Error($"Import failed: {Read(data, "error")}"));
         On("AutomationJobCompleted", _ => MessageService.Success("A job finished. Its report is on the People page."));
-        On("AutomationJobPaused", _ => MessageService.Warning("A job is paused. Open People to see why."));
+        On("AutomationJobPaused", data =>
+        {
+            if (Read(data, "message") is { Length: > 0 } message)
+                MessageService.Warning($"A job paused itself. {message}", 8);
+        });
 
         On("BackupChanged", data =>
         {

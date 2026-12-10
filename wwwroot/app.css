@@ -1,52 +1,187 @@
-/* ---------- CSS Variables: Light Theme (default) ---------- */
+/* Loaded after the AntDesign styles, so this file sets the look of the whole app. */
+
+/* ---------- Colors ---------- */
 :root {
-    --app-bg: #f0f2f5;
+    --app-sidebar-width: 280px;
+    --app-radius: 12px;
+
+    --app-bg: #f5f3f8;
     --app-card-bg: #ffffff;
+    --app-sunken-bg: #f8f6fa;
     --app-header-bg: #ffffff;
-    --app-footer-bg: #ffffff;
-    --app-text: rgba(0, 0, 0, 0.85);
-    --app-text-secondary: rgba(0, 0, 0, 0.45);
-    --app-border: #f0f0f0;
-    --app-sidebar-bg: #001529;
-    --app-sidebar-text: rgba(255, 255, 255, 0.65);
-    --app-sidebar-text-active: #ffffff;
-    --app-sidebar-item-hover-bg: rgba(255, 255, 255, 0.08);
-    --app-sidebar-item-active-bg: #1890ff;
+    --app-text: #211a29;
+    --app-text-secondary: #665c72;
+    --app-border: #e5dfeb;
+    --app-border-strong: #cfc6d9;
+
+    --app-primary: #7a3db0;
+    --app-primary-hover: #6a329c;
+    --app-primary-soft: #f2e9fa;
+    --app-link: #7a3db0;
+    --app-danger: #c62f3b;
+
+    --app-tint-purple: #7a3db0;
+    --app-tint-blue: #2b66c4;
+    --app-tint-green: #1f7a55;
+    --app-tint-orange: #b4590f;
+
+    --app-sidebar-bg: #24152f;
+    --app-sidebar-text: #dccfe6;
+    --app-sidebar-muted: #a593b5;
+    --app-sidebar-hover: rgba(255, 255, 255, 0.07);
+    --app-sidebar-line: rgba(255, 255, 255, 0.14);
 }
 
-/* ---------- CSS Variables: Dark Theme ---------- */
 [data-theme="dark"] {
-    --app-bg: #141414;
-    --app-card-bg: #1f1f1f;
-    --app-header-bg: #1f1f1f;
-    --app-footer-bg: #1f1f1f;
-    --app-text: rgba(255, 255, 255, 0.85);
-    --app-text-secondary: rgba(255, 255, 255, 0.45);
-    --app-border: #303030;
-    --app-sidebar-bg: #000c17;
-    --app-sidebar-text: rgba(255, 255, 255, 0.65);
-    --app-sidebar-text-active: #ffffff;
-    --app-sidebar-item-hover-bg: rgba(255, 255, 255, 0.08);
-    --app-sidebar-item-active-bg: #1890ff;
+    color-scheme: dark;
+
+    --app-bg: #15111a;
+    --app-card-bg: #1f1926;
+    --app-sunken-bg: #282030;
+    --app-header-bg: #1f1926;
+    --app-text: #ece6f1;
+    --app-text-secondary: #a99db6;
+    --app-border: #352b40;
+    --app-border-strong: #4d405b;
+
+    --app-primary: #8f4fc9;
+    --app-primary-hover: #a063d8;
+    --app-primary-soft: #32213f;
+    --app-link: #cda2ee;
+    --app-danger: #f0717b;
+
+    --app-tint-purple: #c795ee;
+    --app-tint-blue: #85b1f5;
+    --app-tint-green: #6cc9a1;
+    --app-tint-orange: #eda469;
+
+    --app-sidebar-bg: #1b1123;
 }
 
-/* ---------- Base Reset ---------- */
+/* ---------- Base ---------- */
 *, *::before, *::after {
     box-sizing: border-box;
 }
 
-body {
+html:root body {
     margin: 0;
     background: var(--app-bg);
     color: var(--app-text);
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-    transition: background-color 0.3s ease, color 0.3s ease;
+    font-family: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.55;
 }
 
-h1:focus {
-    outline: none;
+html h1, html h2, html h3 { color: var(--app-text); }
+html a, html a:hover { color: var(--app-link); }
+
+h1:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--app-primary); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; }
 }
 
+/* ---------- Page parts used on every screen ---------- */
+.page { display: flex; flex-direction: column; gap: 20px; max-width: 1320px; margin: 0 auto; }
+.page-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; padding-bottom: 4px; }
+html:root .page-title { margin: 0; font-size: 26px; font-weight: 650; line-height: 1.25; text-wrap: balance; }
+.page-subtitle { margin: 4px 0 0; max-width: 95ch; color: var(--app-text-secondary); }
+
+.panel { display: flex; flex-direction: column; gap: 14px; padding: 20px 24px; background: var(--app-card-bg); border: 1px solid var(--app-border); border-radius: var(--app-radius); }
+details.panel { display: block; }
+html:root .panel-title { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 17px; font-weight: 600; line-height: 1.4; }
+.panel-title .anticon { color: var(--app-link); }
+.panel > p { margin: 0; }
+
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.spacer { flex: 1; }
+.note { margin: 0; font-size: 13px; color: var(--app-text-secondary); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 16px; }
+@media (max-width: 575px) {
+    .stats { grid-template-columns: 1fr 1fr; gap: 12px; }
+    .panel { padding: 16px; }
+}
+.empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px 24px; text-align: center; color: var(--app-text-secondary); }
+.empty .anticon { font-size: 40px; color: var(--app-link); }
+
+.field { height: 36px; min-width: 0; padding: 4px 12px; color: var(--app-text); background: var(--app-card-bg); border: 1px solid var(--app-border-strong); border-radius: 8px; font: inherit; }
+textarea.field { height: auto; padding: 8px 12px; }
+.field::placeholder { color: var(--app-text-secondary); opacity: 1; }
+.field:focus { border-color: var(--app-primary); outline: 2px solid var(--app-primary-soft); outline-offset: 0; }
+.field option { color: var(--app-text); background: var(--app-card-bg); }
+input[type=checkbox], input[type=radio] { accent-color: var(--app-primary); }
+
+.app-logo, html:root a.app-logo { display: flex; flex-shrink: 0; align-items: center; gap: 12px; padding: 18px 20px 14px; font-size: 17px; font-weight: 650; color: #fff; }
+.app-logo-mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(45deg, #f58529, #dd2a7b 50%, #8134af); color: #fff; font-size: 20px; }
+
+/* ---------- AntDesign in the app's colors, light and dark ---------- */
+html:root .ant-btn { height: 36px; border-radius: 8px; border-color: var(--app-border-strong); background: var(--app-card-bg); color: var(--app-text); box-shadow: none; text-shadow: none; }
+html:root a.ant-btn { line-height: 34px; }
+html:root .ant-btn:hover, html:root .ant-btn:focus-visible { border-color: var(--app-primary); color: var(--app-link); background: var(--app-card-bg); }
+html:root .ant-btn-sm { height: 30px; }
+html:root .ant-btn-lg { height: 44px; font-size: 15px; }
+html:root .ant-btn-icon-only { width: 36px; }
+html:root .ant-btn-text, html:root .ant-btn-text:hover { border-color: transparent; background: transparent; }
+html:root .ant-btn-text:hover { background: var(--app-sunken-bg); }
+html:root .ant-btn-primary, html:root .ant-btn-primary:focus { border-color: var(--app-primary); background: var(--app-primary); color: #fff; }
+html:root .ant-btn-primary:hover, html:root .ant-btn-primary:focus-visible { border-color: var(--app-primary-hover); background: var(--app-primary-hover); color: #fff; }
+html:root .ant-btn-dangerous, html:root .ant-btn-dangerous:hover, html:root .ant-btn-dangerous:focus { border-color: var(--app-danger); background: transparent; color: var(--app-danger); }
+html:root .ant-btn-dangerous:hover { background: color-mix(in srgb, var(--app-danger) 10%, transparent); }
+html:root .ant-btn[disabled], html:root .ant-btn[disabled]:hover { border-color: var(--app-border); background: var(--app-sunken-bg); color: var(--app-text-secondary); opacity: 0.7; }
+
+html:root .ant-table-wrapper { margin: 0; }
+html:root .ant-table { background: transparent; color: var(--app-text); font-variant-numeric: tabular-nums; }
+html:root .ant-table-container, html:root .ant-table-content { border-radius: 8px; }
+html:root .ant-table-thead > tr > th { padding: 12px 16px; background: var(--app-sunken-bg); border-bottom: 1px solid var(--app-border); color: var(--app-text-secondary); font-weight: 600; }
+html:root .ant-table-thead > tr > th::before { display: none; }
+html:root .ant-table-tbody > tr > td { padding: 12px 16px; background: transparent; border-bottom: 1px solid var(--app-border); }
+html:root .ant-table-tbody > tr:hover > td, html:root .ant-table-tbody > tr.ant-table-row-selected > td { background: var(--app-sunken-bg); }
+html:root .ant-table-tbody > tr.ant-table-placeholder:hover > td { background: transparent; }
+html:root .ant-empty-description { color: var(--app-text-secondary); }
+
+html:root .ant-pagination { color: var(--app-text); }
+html:root .ant-table-pagination.ant-pagination { margin: 16px 0 0; }
+html:root .ant-pagination-item, html:root .ant-pagination-item-link { border-color: var(--app-border); border-radius: 8px; background: transparent; color: var(--app-text); }
+html:root .ant-pagination-item a { color: var(--app-text); }
+html:root .ant-pagination-item:hover, html:root .ant-pagination-item-active { border-color: var(--app-primary); }
+html:root .ant-pagination-item-active { background: var(--app-primary-soft); }
+html:root .ant-pagination-item-active a { color: var(--app-link); font-weight: 600; }
+
+html:root .ant-input, html:root .ant-input-affix-wrapper, html:root .ant-select:not(.ant-select-customize-input) .ant-select-selector { min-height: 36px; border-color: var(--app-border-strong); border-radius: 8px; background: var(--app-card-bg); color: var(--app-text); }
+html:root .ant-select-single:not(.ant-select-customize-input) .ant-select-selector { height: 36px; align-items: center; }
+html:root .ant-input-affix-wrapper > input.ant-input { min-height: 0; }
+html:root .ant-input:hover, html:root .ant-input:focus, html:root .ant-input-affix-wrapper:hover, html:root .ant-input-affix-wrapper-focused { border-color: var(--app-primary); box-shadow: none; }
+html:root .ant-input::placeholder { color: var(--app-text-secondary); }
+html:root .ant-checkbox-wrapper { color: var(--app-text); }
+html:root .ant-checkbox-checked .ant-checkbox-inner, html:root .ant-checkbox-indeterminate .ant-checkbox-inner::after { border-color: var(--app-primary); background-color: var(--app-primary); }
+
+html:root .ant-tabs { color: var(--app-text); }
+html:root .ant-tabs-tab:hover, html:root .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn { color: var(--app-link); }
+html:root .ant-tabs-ink-bar { background: var(--app-primary); }
+html:root .ant-tabs-top > .ant-tabs-nav::before { border-color: var(--app-border); }
+
+html:root .ant-progress-inner { background: var(--app-primary-soft); }
+html:root .ant-progress-bg { background: var(--app-primary); }
+html:root .ant-progress-line { display: block; line-height: 1; }
+
+html:root .ant-tag { margin: 0 4px 2px 0; padding: 1px 8px; border-radius: 6px; }
+html:root .ant-alert { padding: 10px 14px; border-radius: 8px; color: var(--app-text); }
+html:root .ant-alert-info { border-color: var(--app-border); background: var(--app-primary-soft); }
+html:root .ant-alert-info .ant-alert-icon { color: var(--app-link); }
+html:root .ant-alert-message, html:root .ant-alert-description { color: var(--app-text); }
+
+html:root .ant-modal-content { overflow: hidden; border-radius: var(--app-radius); background: var(--app-card-bg); }
+html:root .ant-modal-header { padding: 18px 24px; border-color: var(--app-border); background: var(--app-card-bg); }
+html:root .ant-modal-title, html:root .ant-modal-confirm-title { font-size: 17px; font-weight: 600; color: var(--app-text); }
+html:root .ant-modal-body, html:root .ant-modal-confirm-body .ant-modal-confirm-content { color: var(--app-text); }
+html:root .ant-modal-footer { padding: 14px 24px; border-color: var(--app-border); }
+html:root .ant-popover-inner { border-radius: 8px; background: var(--app-card-bg); }
+html:root .ant-message-notice-content { border-radius: 8px; background: var(--app-card-bg); color: var(--app-text); }
+html:root .ant-drawer:not(.ant-drawer-open) .ant-drawer-content-wrapper { box-shadow: none; }
+html:root .ant-drawer-content { background: var(--app-sidebar-bg); }
+
+/* ---------- Validation and errors ---------- */
 .valid.modified:not([type=checkbox]) {
     outline: 1px solid #26b050;
 }
@@ -68,16 +203,3 @@ h1:focus {
     .blazor-error-boundary::after {
         content: "An error has occurred."
     }
-
-.darker-border-checkbox.form-check-input {
-    border-color: #929292;
-}
-
-.form-floating > .form-control-plaintext::placeholder, .form-floating > .form-control::placeholder {
-    color: var(--bs-secondary-color);
-    text-align: end;
-}
-
-.form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
-    text-align: start;
-}

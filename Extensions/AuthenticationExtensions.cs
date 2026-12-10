@@ -9,7 +9,7 @@ namespace Insgram_Manager.Extensions;
 /// <summary>
 /// Registers Playwright-based Instagram authentication services.
 /// Includes browser profile management, browser automation, login orchestration,
-/// centralized session management, pending action tracking, and delete operations.
+/// centralized session management, and pending action tracking.
 /// </summary>
 public static class AuthenticationExtensions
 {
@@ -24,7 +24,6 @@ public static class AuthenticationExtensions
 
         services.AddScoped<IApplicationSessionService, ApplicationSessionService>();
         services.AddScoped<IPendingActionService, PendingActionService>();
-        services.AddScoped<IInstagramDeleteService, InstagramDeleteService>();
 
         return services;
     }

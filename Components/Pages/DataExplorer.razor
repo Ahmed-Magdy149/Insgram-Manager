@@ -4,19 +4,26 @@
 
 <PageTitle>Data Explorer &middot; Insgram Manager</PageTitle>
 
-<div class="data-explorer">
-    <h1 class="data-explorer-title">Data Explorer</h1>
-    <p class="data-explorer-subtitle">Browse, search, and export imported Instagram relationship data.</p>
+<div class="page">
+    <header class="page-header">
+        <div>
+            <h1 class="page-title">Data Explorer</h1>
+            <p class="page-subtitle">The raw rows of every imported list, with the columns you choose.</p>
+        </div>
+    </header>
 
-    <Card Class="data-explorer-card">
-        <div class="data-explorer-toolbar">
+    <JobsPanel />
+
+    <section class="panel">
+        <div class="row">
             <div class="data-explorer-search">
                 <Input @bind-Value="SearchTerm"
                        Placeholder="Search by username or full name"
                        OnPressEnter="OnSearch"
                        AllowClear />
             </div>
-            <div class="data-explorer-filter">
+            @if (IsInstagramSideActionSupported)
+            {
                 <Select TItem="StatusFilterType"
                         TItemValue="StatusFilterType"
                         Value="@SelectedStatusFilter"
@@ -27,27 +34,14 @@
                     <SelectOption TItem="StatusFilterType" TItemValue="StatusFilterType" Value="@StatusFilterType.Pending">Pending</SelectOption>
                     <SelectOption TItem="StatusFilterType" TItemValue="StatusFilterType" Value="@StatusFilterType.Cancelled">Cancelled</SelectOption>
                 </Select>
-            </div>
-            <div class="data-explorer-actions">
-                <Button Type="@ButtonType.Default"
-                        Danger="true"
-                        Icon="delete"
-                        AriaLabel="Cancel selected requests on Instagram"
-                        Disabled="@(SelectedRows.Count == 0 || !IsInstagramSideActionSupported)"
-                        Loading="IsDeletingSelectedRows"
-                        AutoLoading="true"
-                        OnClick="DeleteSelectedAsync" />
-                <Button Type="@ButtonType.Default"
-                        Danger="true"
-                        Icon="delete"
-                        AriaLabel="Cancel all pending requests on Instagram"
-                        Disabled="@(!IsInstagramSideActionSupported || IsDeletingAllRows)"
-                        Loading="IsDeletingAllRows"
-                        AutoLoading="true"
-                        OnClick="DeleteAllAsync">
-                    Delete All
-                </Button>
-                <Button Type="@ButtonType.Default" Icon="download" OnClick="ExportCsvAsync">CSV Export</Button>
+            }
+            <span class="spacer"></span>
+            @if (IsInstagramSideActionSupported)
+            {
+                <Button Danger Disabled="@(SelectedRows.Count == 0)" OnClick="CancelSelectedAsync">Cancel selected (@SelectedRows.Count.ToString("N0"))</Button>
+                <Button Danger OnClick="CancelAllAsync">Cancel all</Button>
+            }
+                <Button Type="@ButtonType.Default" Icon="download" OnClick="ExportCsvAsync">Export CSV</Button>
                 <Popover Title="Columns" Trigger="@(new[] { AntDesign.Trigger.Click })" Placement="AntDesign.Placement.BottomRight">
                     <ContentTemplate>
                         <div class="data-explorer-columns">
@@ -62,101 +56,7 @@
                         <Button Type="@ButtonType.Default" Icon="control">Columns</Button>
                     </ChildContent>
                 </Popover>
-            </div>
         </div>
-
-        <div class="data-explorer-session-status">
-            <div class="data-explorer-session-status-text">
-                <span class="data-explorer-session-status-label">Session</span>
-                <strong>@(GlobalSessionUsername ?? "Not Connected")</strong>
-                @if (GlobalSessionIsConnected && GlobalSessionLastValidation is not null)
-                {
-                    <span class="data-explorer-session-status-sub">
-                        Last validated: @GlobalSessionLastValidation.Value.ToString("yyyy-MM-dd HH:mm")
-                    </span>
-                }
-            </div>
-
-            <Tag Color="@(GlobalSessionIsConnected ? "green" : "red")" Class="data-explorer-session-status-tag">
-                @if (IsRefreshingSessionStatus)
-                {
-                    <Icon Type="sync" Spin="true" />
-                    <span>Verifying</span>
-                }
-                else
-                {
-                    <Icon Type="@(GlobalSessionIsConnected ? "check-circle" : "close-circle")" />
-                    <span>@(GlobalSessionIsConnected ? "Connected" : "Not Connected")</span>
-                }
-            </Tag>
-        </div>
-
-        @if (IsDeleteInProgress)
-        {
-            <Card Class="data-explorer-delete-progress-card" Bordered="true">
-                <div class="data-explorer-delete-progress">
-                    <div class="data-explorer-delete-progress-header">
-                        <div class="data-explorer-delete-progress-title">
-                            <Icon Type="thunderbolt" />
-                            <strong>Cancelling Pending Requests</strong>
-                        </div>
-                        <div class="data-explorer-delete-progress-counters">
-                            <span class="data-explorer-delete-progress-remaining">@(@DeleteProgress.Total - @DeleteProgress.Processed)</span>
-                            <span class="data-explorer-delete-progress-remaining-label">remaining</span>
-                        </div>
-                    </div>
-
-                    <Progress Percent="@DeleteProgress.Percentage"
-                              ShowInfo="true"
-                              Status="@(DeleteProgress.Failed > 0 ? ProgressStatus.Exception : ProgressStatus.Active)"
-                              StrokeColor="@(DeleteProgress.Failed > 0 ? "#ff4d4f" : "#1677ff")"
-                              Class="data-explorer-delete-progress-bar" />
-
-                    <div class="data-explorer-delete-progress-current">
-                        <Icon Type="user" />
-                        <span>Current Account:</span>
-                        <strong>@DeleteProgress.CurrentUsername</strong>
-                    </div>
-
-                    <div class="data-explorer-delete-progress-stats">
-                        <div class="data-explorer-delete-progress-stat data-explorer-delete-progress-stat--success">
-                            <Icon Type="check-circle" />
-                            <span>@DeleteProgress.Succeeded deleted</span>
-                        </div>
-                        @if (DeleteProgress.Skipped > 0)
-                        {
-                            <div class="data-explorer-delete-progress-stat data-explorer-delete-progress-stat--skipped">
-                                <Icon Type="minus-circle" />
-                                <span>@DeleteProgress.Skipped skipped</span>
-                            </div>
-                        }
-                        @if (DeleteProgress.Failed > 0)
-                        {
-                            <div class="data-explorer-delete-progress-stat data-explorer-delete-progress-stat--failed">
-                                <Icon Type="close-circle" />
-                                <span>@DeleteProgress.Failed failed</span>
-                            </div>
-                        }
-                    </div>
-
-                    <div class="data-explorer-delete-progress-actions">
-                        <Button Type="@ButtonType.Default"
-                                Danger="true"
-                                Icon="stop"
-                                OnClick="CancelDeleteProgress">
-                            Cancel
-                        </Button>
-                    </div>
-                </div>
-            </Card>
-        }
-
-        @if (!IsInstagramSideActionSupported)
-        {
-            <div class="data-explorer-note">
-                Instagram-side cancellation is only available for <strong>Pending Requests</strong>.
-            </div>
-        }
 
         <Tabs DefaultActiveKey="@(((int)SelectedType).ToString())" OnChange="OnTypeTabChanged">
             <TabPane Key="0" Tab="Followers" />
@@ -178,8 +78,8 @@
                SelectedRowsChanged="OnSelectedRowsChanged"
                PaginationPosition="bottom"
                Loading="IsLoading"
-               Class="data-explorer-table">
-            <Selection Type="SelectionType.Checkbox" />
+               ScrollX="900">
+            <Selection Type="SelectionType.Checkbox" Width="48px" />
             @if (IsInstagramSideActionSupported)
             {
                 <ActionColumn Title="Actions" Width="72px" Align="ColumnAlign.Center">
@@ -188,9 +88,7 @@
                             Ghost="true"
                             Icon="close-circle"
                             AriaLabel="Cancel this request on Instagram"
-                            Loading="@(DeletingRowId == context.Id)"
-                            AutoLoading="true"
-                            OnClick="@(() => DeleteRowAsync(context))" />
+                            OnClick="@(() => CancelRowAsync(context))" />
                 </ActionColumn>
             }
             @if (ShowUsername)
@@ -203,8 +101,8 @@
             }
             @if (ShowProfileUrl)
             {
-                <PropertyColumn Property="c => c.ProfileUrl" Title="Profile URL">
-                    <a href="@context.ProfileUrl" target="_blank" rel="noopener noreferrer">@context.ProfileUrl</a>
+                <PropertyColumn Property="c => c.ProfileUrl" Title="Profile">
+                    <a href="@context.ProfileUrl" target="_blank" rel="noopener noreferrer">Open profile</a>
                 </PropertyColumn>
             }
             @if (ShowType)
@@ -221,12 +119,12 @@
             {
                 <PropertyColumn Property="c => c.FollowDate" Title="Follow Date" Format="yyyy-MM-dd HH:mm" Sortable />
             }
-            @if (ShowStatus)
+            @if (ShowStatus && IsInstagramSideActionSupported)
             {
                 <PropertyColumn Property="c => c.IsCancelled" Title="Status">
                     @if (context.IsCancelled)
                     {
-                        <Tag Color="@("red")">Cancelled</Tag>
+                        <Tag>Cancelled</Tag>
                     }
                     else
                     {
@@ -235,26 +133,5 @@
                 </PropertyColumn>
             }
         </Table>
-    </Card>
-
-    <Modal Visible="@ShowDeleteCompleteModal"
-           Title="@DeleteCompleteTitle"
-           OnCancel="CloseDeleteCompleteModal"
-           OnOk="CloseDeleteCompleteModal"
-           OkText="@("Done")"
-           CancelText="@("Close")"
-           Centered="true"
-           Width="480">
-        <div class="data-explorer-delete-complete">
-            <div class="data-explorer-delete-complete-icon">
-                <Icon Type="check-circle" />
-            </div>
-            <div class="data-explorer-delete-complete-summary">
-                @DeleteCompleteSummary
-            </div>
-            <div class="data-explorer-delete-complete-thanks">
-                Thank you, Engineer Ahmed Magdy
-            </div>
-        </div>
-    </Modal>
+    </section>
 </div>

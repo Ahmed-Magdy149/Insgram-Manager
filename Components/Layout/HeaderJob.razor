@@ -1,0 +1,14 @@
+@inherits JobsComponentBase
+
+@* The unfinished job, visible from every page. *@
+@if (ActiveJobs.FirstOrDefault() is { } job)
+{
+    <a class="header-job" href="automation">
+        <Icon Type="@(job.Job.Status == JobStatus.Running ? "loading" : job.Job.IsWaiting ? "clock-circle" : "pause-circle")" />
+        <strong>@JobText.Action(job.Job.Type)</strong>
+        <span>@job.Processed.ToString("N0") of @job.Total.ToString("N0")</span>
+        <span class="header-job-state">
+            @(job.Job.IsWaiting ? $"continues {JobText.Continues(job.Job)}" : JobText.Status(job.Job).ToLowerInvariant())
+        </span>
+    </a>
+}

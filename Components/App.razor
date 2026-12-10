@@ -6,9 +6,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
     <ResourcePreloader />
+    <link rel="icon" type="image/svg+xml" href="@Assets["favicon.svg"]" />
+    <link rel="stylesheet" href="_content/AntDesign/css/ant-design-blazor.css" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["Insgram_Manager.styles.css"]" />
-    <link rel="stylesheet" href="_content/AntDesign/css/ant-design-blazor.css" />
+    <script src="@Assets["js/theme.js"]"></script>
     <ImportMap />
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
@@ -18,7 +20,6 @@
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="_content/AntDesign/js/ant-design-blazor.js"></script>
-    <script src="@Assets["js/theme.js"]"></script>
     <script src="@Assets["js/dataExplorer.js"]"></script>
 </body>
 

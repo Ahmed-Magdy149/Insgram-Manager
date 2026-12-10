@@ -9,11 +9,13 @@
         <main class="app-content">
             @Body
         </main>
-        <AppFooter />
     </div>
 </div>
 
 <LiveNotifications />
+
+@* Shows every message and confirmation window that the pages ask for. *@
+<AntContainer />
 
 <AppDrawer Visible="@_drawerVisible" OnClose="CloseDrawer" />
 

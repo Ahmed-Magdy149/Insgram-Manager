@@ -1,0 +1,75 @@
+@inherits JobsPanelBase
+
+@foreach (var job in ActiveJobs)
+{
+    <section class="panel" @key="job.Job.JobId">
+        <div class="row">
+            <h2 class="panel-title">@JobText.Action(job.Job.Type)</h2>
+            <Tag Color="@JobText.Color(job.Job)">@JobText.Status(job.Job)</Tag>
+            <span class="spacer"></span>
+            @if (job.Job.Status == JobStatus.Paused && !job.Job.IsWaiting)
+            {
+                <Button Type="@ButtonType.Primary" Icon="play-circle" OnClick="() => ResumeAsync(job.Job.JobId)">Resume</Button>
+            }
+            else
+            {
+                <Button Icon="pause" OnClick="() => PauseAsync(job.Job.JobId)">Pause</Button>
+            }
+            <Button Danger OnClick="() => StopAsync(job)">Stop</Button>
+        </div>
+
+        <Progress Percent="@job.Percentage" ShowInfo="false" />
+
+        <div class="job-counts">
+            <span><strong>@job.Count(JobItemStatus.Done).ToString("N0")</strong> done</span>
+            <span><strong>@job.Count(JobItemStatus.Pending).ToString("N0")</strong> left</span>
+            @if (job.Count(JobItemStatus.NotFound) is > 0 and var notFound)
+            {
+                <span><strong>@notFound.ToString("N0")</strong> not found</span>
+            }
+            @if (job.Count(JobItemStatus.Skipped) is > 0 and var skipped)
+            {
+                <span><strong>@skipped.ToString("N0")</strong> skipped</span>
+            }
+            @if (job.Count(JobItemStatus.Failed) is > 0 and var failed)
+            {
+                <span><strong>@failed.ToString("N0")</strong> failed</span>
+            }
+            @if (job.Job.AccountKey is not null)
+            {
+                <span class="note">Account @job.Job.AccountKey</span>
+            }
+        </div>
+
+        @if (job.Job.IsWaiting)
+        {
+            <Alert Type="@AlertType.Info" ShowIcon
+                   Message="@($"{job.Job.ErrorMessage} It continues by itself {JobText.Continues(job.Job)} if the app is open, or the next time you open it.")" />
+        }
+        else if (job.Job.Status == JobStatus.Paused)
+        {
+            <Alert Type="@AlertType.Warning" ShowIcon Message="@(job.Job.ErrorMessage ?? "You paused this job. It waits until you press Resume.")" />
+        }
+    </section>
+}
+
+<details class="panel limit">
+    <summary>
+        <Icon Type="dashboard" />
+        <span>Daily limit: <strong>@Limit.ToString("N0")</strong> people in 24 hours</span>
+        @if (DoneToday is not null)
+        {
+            <span class="note">@DoneToday.Value.ToString("N0") done in the last 24 hours</span>
+        }
+        <span class="spacer"></span>
+        <span class="limit-change">Change</span>
+    </summary>
+    <div class="row">
+        <input class="field limit-input" type="number" min="1" max="5000" aria-label="People per 24 hours" @bind="NewLimit" />
+        <Button Type="@ButtonType.Primary" OnClick="SaveLimitAsync">Save limit</Button>
+    </div>
+    <p class="note">
+        This limit is set by the app, not by Instagram, and counts unfollows, cancelled requests and removed followers for each account.
+        A higher number finishes sooner, but makes it more likely that Instagram blocks these actions for a while. If it does, the job pauses itself.
+    </p>
+</details>

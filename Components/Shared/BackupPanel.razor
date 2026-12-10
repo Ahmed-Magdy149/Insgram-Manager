@@ -1,8 +1,8 @@
 @inherits BackupPanelBase
 
-<section class="backup-card">
-    <h2 class="backup-title"><Icon Type="instagram" /> I don't have the file yet</h2>
-    <p class="backup-note">The app gets it from Instagram for you.</p>
+<section class="panel">
+    <h2 class="panel-title"><Icon Type="instagram" /> I don't have the file yet</h2>
+    <p class="note">The app gets it from Instagram for you.</p>
 
     <ol class="backup-steps">
         <li>
@@ -25,7 +25,7 @@
 
     @foreach (var request in Requests)
     {
-        <div class="backup-row backup-item" @key="request.Id">
+        <div class="row backup-item" @key="request.Id">
             <Tag Color="@GetStatusColor(request.Status)">@GetStatusLabel(request.Status)</Tag>
             <div class="backup-details">
                 <span>
@@ -34,9 +34,9 @@
                     @GetRangeLabel(request.DateRange) &middot;
                     @(request.FollowersOnly ? "Followers and following" : "Everything")
                 </span>
-                <span class="backup-note">@request.Message</span>
+                <span class="note">@request.Message</span>
             </div>
-            <span class="backup-spacer"></span>
+            <span class="spacer"></span>
             @if (request.Status == BackupStatus.Waiting)
             {
                 <Button OnClick="() => ContinueAsync(request)">Check now</Button>
@@ -73,7 +73,7 @@
             }
             else
             {
-                <select class="backup-input" @bind="Options.AccountKey">
+                <select class="field" @bind="Options.AccountKey">
                     @foreach (var account in Accounts)
                     {
                         <option value="@account.AccountKey">@account.AccountKey</option>
@@ -101,15 +101,15 @@
             <div class="backup-drive">
                 @if (IsDriveConnected)
                 {
-                    <div class="backup-row">
+                    <div class="row">
                         <Tag Color="@("green")">Google Drive connected</Tag>
-                        <span class="backup-spacer"></span>
+                        <span class="spacer"></span>
                         <Button OnClick="DisconnectDriveAsync">Disconnect</Button>
                     </div>
                 }
                 else if (IsDriveConfigured && !ShowDriveSetup)
                 {
-                    <div class="backup-row">
+                    <div class="row">
                         <span>Allow the app to read your Drive. It cannot change or delete anything there.</span>
                         <Button Type="@ButtonType.Primary" OnClick="ConnectDriveAsync">Connect Google Drive</Button>
                         <Button OnClick="() => ShowDriveSetup = true">Change keys</Button>
@@ -127,8 +127,8 @@
                         <li>Create an OAuth client ID of type Web application with this redirect URI: <code>@RedirectUri</code></li>
                         <li>Paste the two keys here. The secret is stored encrypted on this computer.</li>
                     </ol>
-                    <input class="backup-input" placeholder="Client ID" aria-label="Google Client ID" autocomplete="off" @bind="ClientId" />
-                    <input class="backup-input" type="password" placeholder="Client secret" aria-label="Google Client secret" autocomplete="new-password" @bind="ClientSecret" />
+                    <input class="field" placeholder="Client ID" aria-label="Google Client ID" autocomplete="off" @bind="ClientId" />
+                    <input class="field" type="password" placeholder="Client secret" aria-label="Google Client secret" autocomplete="new-password" @bind="ClientSecret" />
                     <Button Type="@ButtonType.Primary" OnClick="SaveDriveClientAsync">Save keys</Button>
                 }
             </div>
@@ -148,7 +148,7 @@
 
         <label>
             <span>Date range</span>
-            <select class="backup-input" @bind="Options.DateRange">
+            <select class="field" @bind="Options.DateRange">
                 @foreach (var (range, label) in DateRanges)
                 {
                     <option value="@range">@label</option>
@@ -161,7 +161,7 @@
                    Message="@("A short range may not list everyone. The app will add new people from it, but it can only tell who unfollowed you from an All time backup.")" />
         }
 
-        <p class="backup-note">
+        <p class="note">
             A Chrome window opens and the app fills in Instagram's steps. If Instagram or Google asks for a password, type it in that window.
         </p>
         <Button Type="@ButtonType.Primary" Block Disabled="@(!CanStart)" Loading="@IsStarting" OnClick="StartAsync">Start backup</Button>

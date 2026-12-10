@@ -20,7 +20,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ILogService, LogService>();
 
         // --- Application Services ---
-        services.AddScoped<ISettingsService, SettingsService>();
+        services.AddSingleton<ISettingsService, SettingsService>();
         services.AddScoped<INotificationService, Services.NotificationService>();
         services.AddScoped<ILoadingService, LoadingService>();
         services.AddScoped<IDialogService, DialogService>();
@@ -28,6 +28,7 @@ public static class ServiceCollectionExtensions
 
         // --- Automation Services ---
         services.AddSingleton<IAutomationProgressService, AutomationProgressService>();
+        services.AddSingleton<IDailyLimitService, DailyLimitService>();
         services.AddSingleton<AutomationService>();
         services.AddSingleton<IAutomationService>(sp => sp.GetRequiredService<AutomationService>());
         services.AddSingleton<Automation.Instagram.InstagramJobExecutor>();

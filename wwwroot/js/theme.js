@@ -40,3 +40,6 @@ window.themeManager = {
         return theme;
     }
 };
+
+// Runs in the page head, so a dark page does not flash white while it loads.
+window.themeManager.initTheme();

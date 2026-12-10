@@ -1,0 +1,9 @@
+.header-job { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 14px; color: var(--app-text); background: var(--app-primary-soft); border-radius: 18px; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.header-job:hover, .header-job:focus-visible { color: var(--app-text); box-shadow: inset 0 0 0 1px var(--app-primary); }
+.header-job ::deep .anticon { color: var(--app-link); }
+.header-job span, .header-job strong { overflow: hidden; text-overflow: ellipsis; }
+.header-job-state { color: var(--app-text-secondary); }
+
+@media (max-width: 767px) {
+    .header-job-state { display: none; }
+}

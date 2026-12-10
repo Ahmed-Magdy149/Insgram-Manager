@@ -7,6 +7,9 @@ namespace Insgram_Manager.Interfaces;
 /// </summary>
 public interface IAutomationProgressService
 {
+    /// <summary>Raised on the server for the same events, so pages can refresh their jobs without their own hub connection.</summary>
+    event Action? JobsChanged;
+
     Task NotifyJobQueuedAsync(string jobId, AutomationType type);
 
     Task NotifyJobStartedAsync(string jobId, AutomationType type);
@@ -17,7 +20,7 @@ public interface IAutomationProgressService
 
     Task NotifyJobCancelledAsync(string jobId);
 
-    Task NotifyJobPausedAsync(string jobId);
+    Task NotifyJobPausedAsync(string jobId, string? message = null);
 
     Task NotifyJobResumedAsync(string jobId);
 
