@@ -37,11 +37,27 @@ public sealed class InstagramApp : IInstagramApp
     public void OpenAppDetails() =>
         Open(new Intent(Settings.ActionApplicationDetailsSettings, Uri.FromParts("package", Context.PackageName, null)));
 
+    /// <summary>
+    /// Opens the page inside the Instagram app, where the user is already logged in, never in a browser.
+    /// When Instagram cannot open this address itself, it opens on its home screen and the guide shows the way.
+    /// </summary>
     public Task OpenExportPageAsync()
     {
-        Open(new Intent(Intent.ActionView, Uri.Parse(ExportPage)));
+        InstagramHelper.WatchExportRequest();
+
+        var page = new Intent(Intent.ActionView, Uri.Parse(ExportPage)).SetPackage(Package);
+        if (Context.PackageManager!.ResolveActivity(page, (PackageInfoFlags)0) is not null)
+            Open(page);
+        else if (Context.PackageManager.GetLaunchIntentForPackage(Package) is { } instagram)
+            Open(instagram);
+
         return Task.CompletedTask;
     }
+
+    public bool CanReadDownloads => Android.OS.Environment.IsExternalStorageManager;
+
+    public void AllowDownloads() =>
+        Open(new Intent(Settings.ActionManageAppAllFilesAccessPermission, Uri.FromParts("package", Context.PackageName, null)));
 
     private static void Open(Intent intent) => Context.StartActivity(intent.AddFlags(ActivityFlags.NewTask));
 }

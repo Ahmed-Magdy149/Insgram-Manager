@@ -15,3 +15,10 @@
 .backup-drive { display: grid; gap: 10px; padding: 14px; border: 1px dashed var(--app-border-strong); border-radius: 8px; }
 .backup-drive ol { margin: 0; padding-inline-start: 20px; }
 .backup-drive code { overflow-wrap: anywhere; }
+
+.guide-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.guide-language { display: inline-flex; padding: 3px; border: 1px solid var(--app-border-strong); border-radius: 999px; }
+.guide-language button { padding: 4px 12px; border: 0; border-radius: 999px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.guide-language button.active { background: var(--app-primary-soft); color: var(--app-primary); font-weight: 600; }
+.guide-files { display: grid; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--app-border); }
+.guide-ready { margin-top: 12px; }

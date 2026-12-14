@@ -38,8 +38,37 @@ public sealed class InstagramHelper : AccessibilityService
         base.OnDestroy();
     }
 
+    private static DateTime _watchExportUntil;
+    private static bool? _wasPreparing;
+    private DateTime _lastLook;
+
+    /// <summary>
+    /// For a while, the app comes back by itself once Instagram says that it prepares a new file.
+    /// An older request can be on that page already, so only a new one counts.
+    /// </summary>
+    public static void WatchExportRequest()
+    {
+        _watchExportUntil = DateTime.UtcNow.AddMinutes(20);
+        _wasPreparing = null;
+    }
+
     public override void OnAccessibilityEvent(AccessibilityEvent? e)
     {
+        if (DateTime.UtcNow > _watchExportUntil || DateTime.UtcNow - _lastLook < TimeSpan.FromMilliseconds(700))
+            return;
+
+        _lastLook = DateTime.UtcNow;
+        if (Read() is not { } items)
+            return;
+
+        var preparing = InstagramScreen.IsExportPreparing(items);
+        if (preparing && _wasPreparing == false)
+        {
+            _watchExportUntil = default;
+            OpenThisApp();
+        }
+
+        _wasPreparing = preparing;
     }
 
     public override void OnInterrupt()

@@ -1,23 +1,56 @@
-@inherits BaseComponent
-@inject IServiceProvider Services
+@inherits PhoneExportGuideBase
 
 <section class="panel">
-    <h2 class="panel-title"><Icon Type="instagram" /> I don't have the file yet</h2>
-    <p class="note">Ask Instagram for it once. You are already logged in there.</p>
+    <div class="guide-head">
+        <h2 class="panel-title"><Icon Type="instagram" /> @(IsArabic ? "لسه ما عندكش الملف" : "I don't have the file yet")</h2>
+        <div class="guide-language" role="group" aria-label="Language">
+            <button type="button" class="@(IsArabic ? "" : "active")" @onclick="() => SetArabic(false)">English</button>
+            <button type="button" class="@(IsArabic ? "active" : "")" @onclick="() => SetArabic(true)">العربية</button>
+        </div>
+    </div>
 
-    <ol class="backup-steps">
-        <li>Open the page and choose Create export, then Export to device</li>
-        <li>Choose Followers and following, all time, and the format HTML</li>
-        <li>Instagram tells you when the file is ready. Download it, then add it here</li>
-    </ol>
-
-    <Button Type="@ButtonType.Primary" Size="@ButtonSize.Large" Block OnClick="OpenAsync">Open it in Instagram</Button>
-</section>
-
-@code {
-    private async Task OpenAsync()
+    @if (IsArabic)
     {
-        if (Services.GetService<IInstagramApp>() is { } instagram)
-            await instagram.OpenExportPageAsync();
+        <div dir="rtl" lang="ar">
+            <p class="note">اطلبه من إنستجرام مرة واحدة. إنت مسجل دخول هناك أصلًا.</p>
+            <ol class="backup-steps">
+                <li>في إنستجرام: صفحتك، القائمة &#9776;، مركز الحسابات، معلوماتك والأذونات، تصدير معلوماتك. ممكن إنستجرام يفتح الصفحة دي على طول</li>
+                <li>اختار «إنشاء ملف تصدير»، وبعدها «تصدير إلى الجهاز»: المتابعين والمتابَعين، كل الفترة، وصيغة HTML، وابدأ التصدير</li>
+                <li>
+                    لما إنستجرام يقول «تم الطلب»، التطبيق ده هيرجع لوحده.
+                    إنستجرام هيبعتلك إشعار لما الملف يجهز. نزّله، @(CanFindFile ? "والتطبيق هيضيفه لوحده" : "وبعدين ضيفه هنا")
+                </li>
+            </ol>
+        </div>
     }
-}
+    else
+    {
+        <p class="note">Ask Instagram for it once. You are already logged in there.</p>
+        <ol class="backup-steps">
+            <li>In Instagram: your profile, the menu &#9776;, Accounts Center, Your information and permissions, Export your information. Instagram may open this page by itself</li>
+            <li>Choose Create export, then Export to device: Followers and following, all time, and the format HTML, then start the export</li>
+            <li>
+                When Instagram says Requested, this app comes back by itself.
+                Instagram tells you when the file is ready. Download it, @(CanFindFile ? "and the app adds it by itself" : "then add it here")
+            </li>
+        </ol>
+    }
+
+    <Button Type="@ButtonType.Primary" Size="@ButtonSize.Large" Block OnClick="OpenAsync">@(IsArabic ? "افتحه في إنستجرام" : "Open it in Instagram")</Button>
+
+    @if (Instagram is not null && !CanFindFile)
+    {
+        <div class="guide-files">
+            <p class="note">
+                @(IsArabic
+                    ? "عشان التطبيق يلاقي الملف لوحده في فولدر Download، اسمح له يوصل للملفات مرة واحدة."
+                    : "To find the file in the Download folder by itself, the app needs access to files once.")
+            </p>
+            <Button Block OnClick="AllowDownloads">@(IsArabic ? "اسمح بالوصول للملفات" : "Allow access to files")</Button>
+        </div>
+    }
+    else if (CanFindFile)
+    {
+        <p class="note guide-ready"><Icon Type="check-circle" /> @(IsArabic ? "التطبيق بيدوّر على الملف في فولدر Download لوحده." : "The app looks for the file in the Download folder by itself.")</p>
+    }
+</section>

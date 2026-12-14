@@ -72,7 +72,11 @@ public sealed class PhoneInstagramDriver(IInstagramApp instagram, ILogger<PhoneI
             var expected = type == AutomationType.Unfollow ? FollowState.Following : FollowState.Requested;
 
             if (state == FollowState.Unknown)
+            {
+                LogButtons(helper);
                 return new ProfileActionResult(JobItemStatus.Failed, $"The button says \"{button.Label}\", which the app does not know.");
+            }
+
             if (state == FollowState.NotFollowing)
                 return new ProfileActionResult(JobItemStatus.Skipped, "You were not following or requesting this person.");
             if (state != expected)
@@ -106,6 +110,7 @@ public sealed class PhoneInstagramDriver(IInstagramApp instagram, ILogger<PhoneI
                 return new ProfileActionResult(JobItemStatus.Done);
 
             _logger.LogWarning("The follow state did not change for {Username}", username);
+            LogButtons(helper);
             return new ProfileActionResult(JobItemStatus.Failed, "Instagram did not confirm the change.");
         }
 
@@ -141,6 +146,16 @@ public sealed class PhoneInstagramDriver(IInstagramApp instagram, ILogger<PhoneI
             }
 
             return (null, null);
+        }
+
+        /// <summary>Instagram changes its buttons sometimes. With a cable, "adb logcat -s InsgramManager" shows what they are now.</summary>
+        private static void LogButtons(InstagramHelper helper)
+        {
+            foreach (var item in helper.Read() ?? [])
+            {
+                if (item.Label.Length is > 0 and < 60 && (item.IsButton || item.Id.Contains("follow") || item.Id.Contains("sheet") || item.Id.Contains("dialog")))
+                    Android.Util.Log.Warn("InsgramManager", $"{item.Id}: {item.Label}");
+            }
         }
 
         private static ProfileActionResult Stop(string reason) => new(JobItemStatus.Failed, reason, MustStop: true);

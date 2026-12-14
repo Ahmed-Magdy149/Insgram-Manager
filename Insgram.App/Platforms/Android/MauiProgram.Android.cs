@@ -7,8 +7,10 @@ namespace InsgramApp;
 
 public static partial class MauiProgram
 {
-    // Android does not let an app look into the Downloads folder, so the user adds the file.
-    static partial void AddPlatformSettings(ConfigurationManager configuration) => configuration["Import:AutoImportEnabled"] = "false";
+    // Android lets the app look into the Download folder only after the user allowed access to files.
+    // Until then the folder cannot be read, and the user adds the file.
+    static partial void AddPlatformSettings(ConfigurationManager configuration) =>
+        configuration["Import:WatchFolder"] = Android.OS.Environment.GetExternalStoragePublicDirectory(Android.OS.Environment.DirectoryDownloads)!.AbsolutePath;
 
     static partial void AddPlatformServices(IServiceCollection services, IConfiguration configuration)
     {

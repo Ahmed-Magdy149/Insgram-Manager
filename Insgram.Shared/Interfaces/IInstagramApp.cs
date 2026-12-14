@@ -16,4 +16,10 @@ public interface IInstagramApp
 
     /// <summary>Opens the page where Instagram prepares a copy of the user's data.</summary>
     Task OpenExportPageAsync();
+
+    /// <summary>The app may look into the Download folder, where the file from Instagram arrives.</summary>
+    bool CanReadDownloads { get; }
+
+    /// <summary>Opens the phone's page where the user lets this app read the Download folder.</summary>
+    void AllowDownloads();
 }
