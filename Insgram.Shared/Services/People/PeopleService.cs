@@ -38,13 +38,15 @@ public sealed class PeopleService(IDbContextFactory<ApplicationDbContext> contex
                 .ToListAsync(cancellationToken))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+        var actions = await GetLastActionsAsync(context, cancellationToken);
+
         var rules = (await GetCategoriesAsync(cancellationToken))
             .Select(c => (Category: c, Terms: PeopleText.SplitTerms(c.Keywords)))
             .ToList();
 
         return relationships
             .GroupBy(r => r.Username, StringComparer.OrdinalIgnoreCase)
-            .Select(g => BuildPerson(g.Key, [.. g], profiles.GetValueOrDefault(g.Key), rules, removedByUser.Contains(g.Key)))
+            .Select(g => BuildPerson(g.Key, [.. g], profiles.GetValueOrDefault(g.Key), rules, removedByUser.Contains(g.Key), actions.GetValueOrDefault(g.Key)))
             .Where(p => IsConnected(p) || p.IsBlocked || p.IsCloseFriend || p.IsFavorite || p.IsRecentRequest || p.IsRemovedSuggestion)
             .OrderBy(p => p.Username, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -100,9 +102,12 @@ public sealed class PeopleService(IDbContextFactory<ApplicationDbContext> contex
         List<InstagramRelationship> rows,
         InstagramAccount? profile,
         List<(PeopleCategory Category, IReadOnlyList<string> Terms)> rules,
-        bool removedByUser)
+        bool removedByUser,
+        PersonAction? action)
     {
-        bool Has(RelationshipType type) => rows.Any(r => r.RelationshipType == type && r.RemovedAt is null && !r.IsCancelled);
+        // Until a newer file comes, people stay in the lists of the file, and their result is shown next to them.
+        var keptType = action is { Status: JobItemStatus.Done or JobItemStatus.NotFound } ? KeptType(action.Type) : null;
+        bool Has(RelationshipType type) => rows.Any(r => r.RelationshipType == type && (r.RemovedAt is null && !r.IsCancelled || type == keptType));
 
         var followsMe = Has(RelationshipType.Followers);
         var followedByMe = Has(RelationshipType.Following);
@@ -134,12 +139,45 @@ public sealed class PeopleService(IDbContextFactory<ApplicationDbContext> contex
             Age = age,
             IsScanned = profile is not null,
             SearchText = searchText,
+            LastAction = action,
             Categories = rules
                 .Where(r => Matches(r.Category, r.Terms, searchText, age))
                 .Select(r => r.Category.Name)
                 .ToList()
         };
     }
+
+    /// <summary>
+    /// The newest result of an unfollow, cancel or remove job for each person, from jobs made after the newest file was added.
+    /// A newer file shows the real state again, so older results no longer count.
+    /// </summary>
+    private static async Task<Dictionary<string, PersonAction>> GetLastActionsAsync(ApplicationDbContext context, CancellationToken cancellationToken)
+    {
+        var lastImport = await context.ImportRecords.MaxAsync(r => (DateTime?)r.StartedAt, cancellationToken) ?? DateTime.MinValue;
+
+        var items = await (
+                from item in context.AutomationJobItems.AsNoTracking()
+                join job in context.AutomationJobs.AsNoTracking() on item.JobId equals job.JobId
+                where job.CreatedAt >= lastImport &&
+                      (job.Type == AutomationType.Unfollow || job.Type == AutomationType.CancelPendingRequests || job.Type == AutomationType.RemoveFollower)
+                select new { item.Username, job.Type, item.Status, item.Note, item.CompletedAt, item.Id })
+            .ToListAsync(cancellationToken);
+
+        return items
+            .GroupBy(i => i.Username, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderByDescending(i => i.Id).Select(i => new PersonAction(i.Type, i.Status, i.Note, i.CompletedAt)).First(),
+                StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static RelationshipType? KeptType(AutomationType type) => type switch
+    {
+        AutomationType.Unfollow => RelationshipType.Following,
+        AutomationType.CancelPendingRequests => RelationshipType.PendingRequests,
+        AutomationType.RemoveFollower => RelationshipType.Followers,
+        _ => null
+    };
 
     // Words and an age range in the same category must both match.
     private static bool Matches(PeopleCategory category, IReadOnlyList<string> terms, string searchText, int? age) =>

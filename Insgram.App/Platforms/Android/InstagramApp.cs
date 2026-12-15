@@ -7,11 +7,13 @@ using Uri = Android.Net.Uri;
 namespace InsgramApp;
 
 /// <inheritdoc cref="IInstagramApp"/>
-public sealed class InstagramApp : IInstagramApp
+public sealed class InstagramApp(PhoneLoginService login) : IInstagramApp
 {
     public const string Package = "com.instagram.android";
 
     private const string ExportPage = "https://accountscenter.instagram.com/info_and_permissions/dyi/";
+
+    private const string OpenedKey = "export-opened";
 
     private static Context Context => Android.App.Application.Context;
 
@@ -30,12 +32,16 @@ public sealed class InstagramApp : IInstagramApp
         }
     }
 
-    public bool IsAllowed => InstagramHelper.Current is not null;
+    public bool IsLoggedIn => InstagramWeb.IsLoggedIn;
 
-    public void OpenPermission() => Open(new Intent(Settings.ActionAccessibilitySettings));
+    public async Task<bool> LogInAsync()
+    {
+        var isLoggedIn = await InstagramLoginPage.ShowAsync();
+        await login.RefreshAsync(CancellationToken.None);
+        return isLoggedIn;
+    }
 
-    public void OpenAppDetails() =>
-        Open(new Intent(Settings.ActionApplicationDetailsSettings, Uri.FromParts("package", Context.PackageName, null)));
+    public Task LogOutAsync() => login.LogoutAsync(PhoneLoginService.AccountKey);
 
     /// <summary>
     /// Opens the page inside the Instagram app, where the user is already logged in, never in a browser.
@@ -43,7 +49,7 @@ public sealed class InstagramApp : IInstagramApp
     /// </summary>
     public Task OpenExportPageAsync()
     {
-        InstagramHelper.WatchExportRequest();
+        Preferences.Default.Set(OpenedKey, DateTime.UtcNow);
 
         var page = new Intent(Intent.ActionView, Uri.Parse(ExportPage)).SetPackage(Package);
         if (Context.PackageManager!.ResolveActivity(page, (PackageInfoFlags)0) is not null)
@@ -53,6 +59,11 @@ public sealed class InstagramApp : IInstagramApp
 
         return Task.CompletedTask;
     }
+
+    public DateTime? ExportOpenedAt =>
+        Preferences.Default.ContainsKey(OpenedKey) ? DateTime.SpecifyKind(Preferences.Default.Get(OpenedKey, DateTime.MinValue), DateTimeKind.Utc) : null;
+
+    public void ForgetExport() => Preferences.Default.Remove(OpenedKey);
 
     public bool CanReadDownloads => Android.OS.Environment.IsExternalStorageManager;
 

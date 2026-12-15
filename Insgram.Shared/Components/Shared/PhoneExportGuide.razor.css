@@ -22,3 +22,4 @@
 .guide-language button.active { background: var(--app-primary-soft); color: var(--app-primary); font-weight: 600; }
 .guide-files { display: grid; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--app-border); }
 .guide-ready { margin-top: 12px; }
+.guide-actions { display: grid; gap: 4px; margin-top: 12px; }

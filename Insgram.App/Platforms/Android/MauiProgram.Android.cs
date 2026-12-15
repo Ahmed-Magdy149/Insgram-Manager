@@ -15,7 +15,7 @@ public static partial class MauiProgram
     static partial void AddPlatformServices(IServiceCollection services, IConfiguration configuration)
     {
         services.AddSingleton<IInstagramApp, InstagramApp>();
-        services.AddSingleton<IInstagramDriver, PhoneInstagramDriver>();
+        services.AddSingleton<IInstagramDriver, PhoneWebDriver>();
         services.AddSingleton<IAppPlatform, PhonePlatform>();
         services.AddSingleton<PhoneLoginService>();
         services.AddSingleton<IInstagramLoginService>(sp => sp.GetRequiredService<PhoneLoginService>());

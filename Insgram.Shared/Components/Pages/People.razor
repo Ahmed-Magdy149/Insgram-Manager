@@ -123,6 +123,12 @@
                     <Tag Color="@("gold")">Favorite</Tag>
                 }
             </ActionColumn>
+            <ActionColumn Title="Result">
+                @if (context.LastAction is { } action)
+                {
+                    <span title="@action.Note"><Tag Color="@ResultColor(action.Status)">@ResultText(action)</Tag></span>
+                }
+            </ActionColumn>
             <PropertyColumn Property="p => p.Since" Title="Since" Format="yyyy-MM-dd" Sortable />
             <PropertyColumn Property="p => p.Age" Title="Age" Sortable />
             <ActionColumn Title="Bio">

@@ -158,7 +158,7 @@ public class PeoplePageBase : BaseComponent
     protected int CountTargets(AutomationType type) => FindTargets(type).Count();
 
     private IEnumerable<Person> FindTargets(AutomationType type) =>
-        _people.Where(p => Selected.Contains(p.Username) && type switch
+        _people.Where(p => Selected.Contains(p.Username) && !p.IsFinished(type) && type switch
         {
             AutomationType.Unfollow => p.FollowedByMe,
             AutomationType.CancelPendingRequests => p.HasPendingRequest,
@@ -290,6 +290,23 @@ public class PeoplePageBase : BaseComponent
 
         return $"\"{text.Replace("\"", "\"\"")}\"";
     }
+
+    /// <summary>What the app did with a person, in a few words. The note of the result is shown when pointing at it.</summary>
+    protected static string ResultText(PersonAction action) => action.Status switch
+    {
+        JobItemStatus.Done => action.Type switch
+        {
+            AutomationType.Unfollow => "Unfollowed",
+            AutomationType.CancelPendingRequests => "Request cancelled",
+            _ => "Removed"
+        },
+        JobItemStatus.NotFound => "Not found",
+        JobItemStatus.Skipped => "Skipped",
+        JobItemStatus.Failed => "Failed",
+        _ => "Waiting"
+    };
+
+    protected static string ResultColor(JobItemStatus status) => status == JobItemStatus.Skipped ? "gold" : GetItemColor(status);
 
     protected static string GetItemColor(JobItemStatus status) => status switch
     {

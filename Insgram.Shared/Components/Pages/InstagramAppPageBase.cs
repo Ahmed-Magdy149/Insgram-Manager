@@ -1,23 +1,32 @@
 using Insgram_Manager.Components.Shared;
 using Insgram_Manager.Interfaces;
+using Insgram_Manager.Interfaces.Authentication;
 using Microsoft.AspNetCore.Components;
 
 namespace Insgram_Manager.Components.Pages;
 
-/// <summary>Code-behind for the phone's setup page: the permission that lets the app work in the Instagram app.</summary>
+/// <summary>
+/// Code-behind for the phone's login page. The phone logs in once on Instagram's own page inside the app,
+/// and jobs then run inside the app without opening Instagram.
+/// </summary>
 public class InstagramAppPageBase : BaseComponent
 {
-    private readonly CancellationTokenSource _closed = new();
     private IInstagramApp? _instagram;
 
     [Inject]
     private IServiceProvider Services { get; set; } = default!;
 
-    protected bool IsInstalled { get; private set; }
+    [Inject]
+    private IInstagramLoginService LoginService { get; set; } = default!;
 
-    protected bool IsAllowed { get; private set; }
+    protected bool IsLoggedIn { get; private set; }
 
-    protected override void OnInitialized()
+    protected bool IsBusy { get; private set; }
+
+    /// <summary>The Instagram name of the account, when Instagram told it.</summary>
+    protected string? Username { get; private set; }
+
+    protected override async Task OnInitializedAsync()
     {
         _instagram = Services.GetService<IInstagramApp>();
         if (_instagram is null)
@@ -26,42 +35,42 @@ public class InstagramAppPageBase : BaseComponent
             return;
         }
 
-        Read();
-        _ = WatchAsync(_closed.Token);
+        await ReadAsync();
     }
 
-    protected void OpenPermission() => _instagram?.OpenPermission();
-
-    protected void OpenAppDetails() => _instagram?.OpenAppDetails();
-
-    // The user changes the permission outside the app, and Android sends no message about it.
-    private async Task WatchAsync(CancellationToken cancellationToken)
+    protected async Task LogInAsync()
     {
+        IsBusy = true;
         try
         {
-            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
-            while (await timer.WaitForNextTickAsync(cancellationToken))
-            {
-                var before = (IsInstalled, IsAllowed);
-                Read();
-                if (before != (IsInstalled, IsAllowed))
-                    await InvokeAsync(StateHasChanged);
-            }
+            if (await _instagram!.LogInAsync())
+                MessageService.Success("You are logged in. Jobs now run inside the app.");
         }
-        catch (OperationCanceledException)
+        finally
         {
+            IsBusy = false;
+            await ReadAsync();
         }
     }
 
-    private void Read()
+    protected async Task LogOutAsync()
     {
-        IsInstalled = _instagram!.IsInstalled;
-        IsAllowed = _instagram.IsAllowed;
+        IsBusy = true;
+        try
+        {
+            await _instagram!.LogOutAsync();
+        }
+        finally
+        {
+            IsBusy = false;
+            await ReadAsync();
+        }
     }
 
-    protected override void Dispose(bool disposing)
+    private async Task ReadAsync()
     {
-        _closed.Cancel();
-        base.Dispose(disposing);
+        IsLoggedIn = _instagram!.IsLoggedIn;
+        var name = (await LoginService.GetSessionsAsync()).FirstOrDefault()?.Username;
+        Username = IsLoggedIn && name is { Length: > 0 } && name != "phone" ? name : null;
     }
 }

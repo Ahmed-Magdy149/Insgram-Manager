@@ -1,21 +1,26 @@
 namespace Insgram_Manager.Interfaces;
 
-/// <summary>The Instagram app on this phone. Only the phone app has one.</summary>
+/// <summary>Instagram on this phone: the login inside this app, and the Instagram app for the file. Only the phone app has one.</summary>
 public interface IInstagramApp
 {
     bool IsInstalled { get; }
 
-    /// <summary>The user gave this app permission to press buttons in Instagram.</summary>
-    bool IsAllowed { get; }
+    /// <summary>This app is logged in to instagram.com, so jobs can run inside it.</summary>
+    bool IsLoggedIn { get; }
 
-    /// <summary>Opens the phone's list of apps with this permission.</summary>
-    void OpenPermission();
+    /// <summary>Shows Instagram's own login page once. Returns whether the user is logged in afterwards.</summary>
+    Task<bool> LogInAsync();
 
-    /// <summary>Opens the phone's page about this app. Android hides "Allow restricted settings" there.</summary>
-    void OpenAppDetails();
+    Task LogOutAsync();
 
     /// <summary>Opens the page where Instagram prepares a copy of the user's data.</summary>
     Task OpenExportPageAsync();
+
+    /// <summary>When the user last went to Instagram for the file. Android can close this app meanwhile, so it is stored.</summary>
+    DateTime? ExportOpenedAt { get; }
+
+    /// <summary>Shows the steps from the start again.</summary>
+    void ForgetExport();
 
     /// <summary>The app may look into the Download folder, where the file from Instagram arrives.</summary>
     bool CanReadDownloads { get; }

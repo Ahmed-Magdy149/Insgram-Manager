@@ -1,4 +1,5 @@
 using Insgram_Manager.Domain.Entities;
+using Insgram_Manager.Domain.Enums;
 
 namespace Insgram_Manager.Interfaces;
 
@@ -54,7 +55,17 @@ public sealed record Person
 
     /// <summary>Name, username and bio prepared for searching.</summary>
     public string SearchText { get; init; } = string.Empty;
+
+    /// <summary>What the app last did with this person since the newest file was added, or null.</summary>
+    public PersonAction? LastAction { get; init; }
+
+    /// <summary>The app already finished this action for this person, so a new job would only skip them.</summary>
+    public bool IsFinished(AutomationType type) =>
+        LastAction is { Status: JobItemStatus.Done or JobItemStatus.NotFound } action && action.Type == type;
 }
+
+/// <summary>One result of a job for one person: unfollowed, request cancelled, removed, skipped, not found or failed.</summary>
+public sealed record PersonAction(AutomationType Type, JobItemStatus Status, string? Note, DateTime? At);
 
 public sealed record PeopleFilter
 {
