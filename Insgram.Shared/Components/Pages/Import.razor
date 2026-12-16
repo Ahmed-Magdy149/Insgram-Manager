@@ -27,13 +27,13 @@
     <div class="import-ways">
         <section class="panel">
             <h2 class="panel-title"><Icon Type="file-zip" /> I already have the file</h2>
-            <p class="note">No login needed. Add the ZIP file that Instagram gave you.</p>
+            <p class="note">No login needed. Add the ZIP file that Instagram gave you, all its parts, or the files from inside it.</p>
 
             <label class="import-dropzone @(IsImporting ? "import-dropzone--busy" : "")">
-                <InputFile OnChange="HandleFileChange" accept=".zip" class="import-file-input" disabled="@IsImporting" aria-label="Add the Instagram ZIP file" />
+                <InputFile OnChange="HandleFileChange" multiple class="import-file-input" disabled="@IsImporting" aria-label="Add the Instagram ZIP file or the files inside it" />
                 <Icon Type="inbox" Class="import-dropzone-icon" />
                 <strong>Add the file</strong>
-                <span class="note">Click here or drop the ZIP file</span>
+                <span class="note">Click here or drop the ZIP file. Already opened it? Pick the files inside it.</span>
             </label>
 
             <details>
@@ -43,7 +43,11 @@
                     <span>My lists really got much shorter, so mark the missing people as removed</span>
                 </label>
             </details>
-            @if (!Platform.UsesInstagramApp)
+            @if (Platform.UsesInstagramApp)
+            {
+                <p class="note">A new Instagram file in Download or Documents is added by itself while the app is open. In Google Drive, OneDrive or WhatsApp: open the file's menu › Share › Insgram Manager.</p>
+            }
+            else
             {
                 <p class="note">A new Instagram file in your Downloads folder is also added by itself while the app is running.</p>
             }

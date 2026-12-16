@@ -13,8 +13,8 @@
 
     <ApplicationTitle>Insgram Manager</ApplicationTitle>
     <ApplicationId>com.insgrammanager.app</ApplicationId>
-    <ApplicationDisplayVersion>3.3</ApplicationDisplayVersion>
-    <ApplicationVersion>11</ApplicationVersion>
+    <ApplicationDisplayVersion>3.4</ApplicationDisplayVersion>
+    <ApplicationVersion>12</ApplicationVersion>
 
     <IsAndroid>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)').Equals('android'))</IsAndroid>
     <IsWindows>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)').Equals('windows'))</IsWindows>

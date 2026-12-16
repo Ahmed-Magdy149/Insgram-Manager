@@ -9,8 +9,14 @@ public static partial class MauiProgram
 {
     // Android lets the app look into the Download folder only after the user allowed access to files.
     // Until then the folder cannot be read, and the user adds the file.
-    static partial void AddPlatformSettings(ConfigurationManager configuration) =>
-        configuration["Import:WatchFolder"] = Android.OS.Environment.GetExternalStoragePublicDirectory(Android.OS.Environment.DirectoryDownloads)!.AbsolutePath;
+    static partial void AddPlatformSettings(ConfigurationManager configuration)
+    {
+        configuration["Import:WatchFolder"] = PublicFolder(Android.OS.Environment.DirectoryDownloads);
+        configuration["Import:ExtraWatchFolders:0"] = PublicFolder(Android.OS.Environment.DirectoryDocuments);
+    }
+
+    private static string PublicFolder(string name) =>
+        Android.OS.Environment.GetExternalStoragePublicDirectory(name)!.AbsolutePath;
 
     static partial void AddPlatformServices(IServiceCollection services, IConfiguration configuration)
     {

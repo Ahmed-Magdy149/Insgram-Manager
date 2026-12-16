@@ -22,6 +22,9 @@ public sealed class ImportOptions
     /// <summary>Folder to watch. Empty means the current user's Downloads folder.</summary>
     public string? WatchFolder { get; set; }
 
+    /// <summary>More folders to watch, for example Documents on a phone.</summary>
+    public string[] ExtraWatchFolders { get; set; } = [];
+
     public int WatchIntervalSeconds { get; set; } = 15;
 
     /// <summary>Folder for the media and history taken from exports. Empty means a private folder in the Windows user profile.</summary>

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Insgram_Manager.Components.Shared;
 using Insgram_Manager.Import.Models;
+using Insgram_Manager.Import.Services;
 using Insgram_Manager.Infrastructure;
 using Insgram_Manager.Interfaces;
 using Microsoft.AspNetCore.Components;
@@ -18,6 +19,9 @@ public class ImportPageBase : DataOverviewComponentBase
 
     // Copying the file to the app takes the first part of the bar; reading it takes the rest.
     private const int UploadShare = 60;
+
+    // An opened export has a few hundred files. Only the lists are needed.
+    private const int MaxPickedFiles = 2000;
 
     [Inject]
     private IImportService ImportService { get; set; } = default!;
@@ -41,36 +45,63 @@ public class ImportPageBase : DataOverviewComponentBase
             return;
 
         ErrorMessage = null;
-        var file = e.File;
-        if (!string.Equals(Path.GetExtension(file.Name), ".zip", StringComparison.OrdinalIgnoreCase))
-        {
-            ErrorMessage = "This is not a ZIP file. Add the file exactly as Instagram gave it to you, without opening it first.";
-            return;
-        }
-
-        if (file.Size > MaxUploadSizeBytes)
+        var files = e.GetMultipleFiles(MaxPickedFiles);
+        if (files.Any(f => f.Size > MaxUploadSizeBytes))
         {
             ErrorMessage = "The file is larger than 4 GB. Put it in your Downloads folder and the app will add it by itself.";
             return;
         }
 
-        Show(file.Name, "Copying the file...", 0);
+        var zips = files.Where(f => IsZip(f.Name)).ToList();
+        var temp = new List<string>();
+        Show(files.Count == 1 ? files[0].Name : $"{files.Count} files", "Copying the file...", 0);
         try
         {
-            await using var source = file.OpenReadStream(MaxUploadSizeBytes);
-            await using var stream = new ProgressStream(source, read => _ = InvokeAsync(() => ShowUpload(read, file.Size)));
-
-            var result = await ImportService.ImportAsync(new ImportRequest
+            if (zips.Count == 1 && files.Count == 1)
             {
-                FileName = file.Name,
-                FileStream = stream,
-                Format = ImportFormat.Html,
-                AllowLargeRemovals = AllowLargeRemovals
-            });
+                var file = zips[0];
+                await using var source = file.OpenReadStream(MaxUploadSizeBytes);
+                await using var stream = new ProgressStream(source, read => _ = InvokeAsync(() => ShowUpload(read, file.Size)));
+                await ImportAsync(file.Name, stream);
+                return;
+            }
 
-            // Warnings of a finished import are shown with its summary.
-            if (!result.Success && Overview?.LastImport?.FileName != file.Name)
-                ErrorMessage = string.Join(" ", result.Errors);
+            // Instagram splits a large export into several ZIP files. Only one of them has the lists.
+            if (zips.Count > 1)
+            {
+                foreach (var zip in zips)
+                {
+                    var path = Path.Combine(Path.GetTempPath(), $"InsgramManager_Part_{Guid.NewGuid():N}.zip");
+                    await using (var target = File.Create(path))
+                    await using (var source = zip.OpenReadStream(MaxUploadSizeBytes))
+                        await source.CopyToAsync(target);
+                    temp.Add(path);
+                }
+
+                var main = temp.FindIndex(ExportPacker.HasLists);
+                if (main < 0)
+                {
+                    ErrorMessage = "None of these ZIP files has your followers or following. Add the part that has the folder \"connections\".";
+                    return;
+                }
+
+                await using var stream = File.OpenRead(temp[main]);
+                await ImportAsync(zips[main].Name, stream, [.. temp.Where((_, i) => i != main)]);
+                return;
+            }
+
+            // The user opened the export and picked the files inside it.
+            var packed = await ExportPacker.PackFilesAsync(Open(files.Where(f => !IsZip(f.Name))));
+            if (packed is null)
+            {
+                ErrorMessage = "None of these files is a list of followers or following. Pick the files from the folder " +
+                               "\"connections\" › \"followers_and_following\", or add the whole ZIP file.";
+                return;
+            }
+
+            temp.Add(packed);
+            await using (var stream = File.OpenRead(packed))
+                await ImportAsync($"instagram-files-{DateTime.Now:yyyy-MM-dd-HHmm}.zip", stream);
         }
         catch (Exception ex)
         {
@@ -80,8 +111,35 @@ public class ImportPageBase : DataOverviewComponentBase
         finally
         {
             IsImporting = false;
+            foreach (var path in temp)
+                File.Delete(path);
         }
     }
+
+    private async Task ImportAsync(string fileName, Stream stream, IReadOnlyList<string>? otherParts = null)
+    {
+        var result = await ImportService.ImportAsync(new ImportRequest
+        {
+            FileName = fileName,
+            FileStream = stream,
+            Format = ImportFormat.Html,
+            AllowLargeRemovals = AllowLargeRemovals,
+            OtherParts = otherParts ?? []
+        });
+
+        // Warnings of a finished import are shown with its summary.
+        if (!result.Success && Overview?.LastImport?.FileName != fileName)
+            ErrorMessage = string.Join(" ", result.Errors);
+    }
+
+    private static IEnumerable<(string, Stream)> Open(IEnumerable<IBrowserFile> files)
+    {
+        foreach (var file in files)
+            yield return (file.Name, file.OpenReadStream(MaxUploadSizeBytes));
+    }
+
+    private static bool IsZip(string name) =>
+        string.Equals(Path.GetExtension(name), ".zip", StringComparison.OrdinalIgnoreCase);
 
     private void Show(string? fileName, string text, int percent)
     {

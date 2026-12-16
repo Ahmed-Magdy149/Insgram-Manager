@@ -1,6 +1,7 @@
 using Insgram_Manager.Data;
 using Insgram_Manager.Import.Models;
 using Insgram_Manager.Import.Parsers;
+using Insgram_Manager.Import.Services;
 using Insgram_Manager.Interfaces;
 using Insgram_Manager.Options;
 using Insgram_Manager.Services;
@@ -35,18 +36,22 @@ public sealed class ExportFolderWatcher(
         if (!_options.AutoImportEnabled)
             return;
 
-        var folder = string.IsNullOrWhiteSpace(_options.WatchFolder)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads")
-            : _options.WatchFolder;
+        string[] folders =
+        [
+            string.IsNullOrWhiteSpace(_options.WatchFolder)
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads")
+                : _options.WatchFolder,
+            .. _options.ExtraWatchFolders
+        ];
 
-        logger.LogInformation("Watching {Folder} for new Instagram exports", folder);
+        logger.LogInformation("Watching {Folders} for new Instagram exports", string.Join(", ", folders));
 
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(Math.Max(5, _options.WatchIntervalSeconds)));
         do
         {
             try
             {
-                await CheckFolderAsync(folder, stoppingToken);
+                await CheckFoldersAsync(folders, stoppingToken);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -60,47 +65,85 @@ public sealed class ExportFolderWatcher(
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    private async Task CheckFolderAsync(string folder, CancellationToken cancellationToken)
+    private async Task CheckFoldersAsync(string[] folders, CancellationToken cancellationToken)
     {
-        var file = new DirectoryInfo(folder)
-            .EnumerateFiles("instagram-*.zip")
-            .OrderByDescending(f => f.LastWriteTimeUtc)
-            .FirstOrDefault();
-
-        if (file is null || file.Length == 0 || file.FullName == _lastAttempt)
+        var found = folders.Where(Directory.Exists).SelectMany(FindExports).OrderByDescending(e => e.Changed).FirstOrDefault();
+        if (found is null || found.Length == 0 || found.Path == _lastAttempt)
             return;
 
         // Files from before the last login must not come back by themselves. The user can still add one by hand.
-        if (await settings.GetAsync<DateTime>(IgnoreFilesBeforeKey) is { Success: true } start && file.LastWriteTimeUtc <= start.Data)
+        if (await settings.GetAsync<DateTime>(IgnoreFilesBeforeKey) is { Success: true } start && found.Changed <= start.Data)
             return;
 
         await using (var context = await contextFactory.CreateDbContextAsync(cancellationToken))
         {
-            await FillLibraryAsync(file, context, cancellationToken);
+            if (!found.IsFolder)
+                await FillLibraryAsync(new FileInfo(found.Path), context, cancellationToken);
 
             var lastImport = await context.ImportRecords.MaxAsync(r => (DateTime?)r.StartedAt, cancellationToken);
-            if (file.LastWriteTimeUtc <= lastImport ||
-                await context.ImportRecords.AnyAsync(r => r.FileName == file.Name, cancellationToken))
+            if (found.Changed <= lastImport ||
+                await context.ImportRecords.AnyAsync(r => r.FileName == found.Name, cancellationToken))
                 return;
         }
 
         // Import only after the size stayed the same between two checks, so a running download is never read.
-        var seen = (file.FullName, file.Length);
+        var seen = (found.Path, found.Length);
         if (_lastSeen != seen)
         {
             _lastSeen = seen;
             return;
         }
 
-        await using var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read);
-        _lastAttempt = file.FullName;
+        // A folder is an export the phone already opened. It is read only when the lists are inside.
+        if (found.IsFolder && !ExportPacker.HasLists(new DirectoryInfo(found.Path)))
+        {
+            _lastAttempt = found.Path;
+            return;
+        }
 
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var result = await scope.ServiceProvider.GetRequiredService<IImportService>()
-            .ImportAsync(new ImportRequest { FileName = file.Name, FileStream = stream, Format = ImportFormat.Html });
+        _lastAttempt = found.Path;
+        var packed = found.IsFolder ? ExportPacker.PackFolder(new DirectoryInfo(found.Path)) : null;
+        try
+        {
+            await using var stream = new FileStream(packed ?? found.Path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var result = await scope.ServiceProvider.GetRequiredService<IImportService>()
+                .ImportAsync(new ImportRequest { FileName = found.Name, FileStream = stream, Format = ImportFormat.Html });
 
-        logger.LogInformation("Automatic import of {File}: {Message}", file.Name, result.Message);
+            logger.LogInformation("Automatic import of {File}: {Message}", found.Name, result.Message);
+        }
+        finally
+        {
+            if (packed is not null)
+                File.Delete(packed);
+        }
     }
+
+    /// <summary>
+    /// Browsers and file apps put a download in the folder itself or one level down (for example Download/Edge),
+    /// and some phones open the ZIP into a folder with the same name.
+    /// </summary>
+    private static IEnumerable<FoundExport> FindExports(string folder)
+    {
+        var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 1, IgnoreInaccessible = true };
+        var root = new DirectoryInfo(folder);
+
+        foreach (var file in root.EnumerateFiles("instagram-*.zip", options))
+            yield return new FoundExport(file.FullName, file.Name, file.Length, file.LastWriteTimeUtc, IsFolder: false);
+
+        foreach (var dir in root.EnumerateDirectories("instagram-*", options))
+        {
+            var files = dir.EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }).ToList();
+            if (files.Count == 0)
+                continue;
+
+            var changed = files.Max(f => f.LastWriteTimeUtc);
+            yield return new FoundExport(dir.FullName, dir.Name + ".zip", files.Sum(f => f.Length) + files.Count,
+                changed > dir.CreationTimeUtc ? changed : dir.CreationTimeUtc, IsFolder: true);
+        }
+    }
+
+    private sealed record FoundExport(string Path, string Name, long Length, DateTime Changed, bool IsFolder);
 
     /// <summary>
     /// Files imported before the app kept media and history gave it only the lists. Reads the rest once, without importing again.
